@@ -210,7 +210,7 @@ jobs:
             fi
 
             # every parser target shares one dictionary, so the name is cut at
-            # the first underscore: parse_17225 reads fuzz_parse.dict
+            # the first underscore: parse_46100 reads fuzz_parse.dict
             #
             # -fork puts every core of the runner on this one target rather
             # than leaving the rest idle, and a finding still stops the target

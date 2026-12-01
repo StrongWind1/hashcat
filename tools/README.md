@@ -37,7 +37,7 @@ With `-g`, which builds a real container and cracks that:
 
 ```
 ./tools/test.py -g              # every mode it can build one for
-./tools/test.py -g -m 17200     # just that mode
+./tools/test.py -g -m 46100     # just that mode
 ./tools/test.py -g -m 17010 -a all -t all -V all
 ```
 
@@ -58,10 +58,9 @@ end.
 | Format | Modes | Tools | Without them |
 |---|---|---|---|
 | GPG | 17010, 17020, 17030, 17040, 17050 | `gpg2`, `gpg1`, `gpg2john` | No `gpg1`: only what `gpg2` writes by default is covered, which drops the classic S2K combinations and the AES-128 (aux1) path. A note, not a skip. No `gpg2john`: skipped. |
-| PKZIP | 17200, 17210, 17220, 17225, 17230 | `zip`, `zip2john` | Skipped. |
+| ZIP | 46100, 46200 | `zip` for 46100, `7z` for 46200. The hash is read with `tools/zip2hashcat.py`, which is in the tree | A mode whose archiver is missing is skipped. 46100 is built stored, deflated, with bzip2 and with three stored files, 46200 with AES-128, AES-192 and AES-256, deflated and stored. |
 | RAR | 12500, 13000, 23700, 23800 | `rar` 6.x or older, `rar2john` | Only RAR5 (13000) is built, the RAR3 modes are skipped. 23800 has no `test_module_runner.py` oracle at all, so without `-g` it is skipped whatever is installed. |
 | 7-Zip | 11600 | `7z`, `7z2john.pl`, `Compress::Raw::Lzma` | Skipped. |
-| WinZip AES | 13600 | `7z`, `zip2john` | Skipped. |
 | PDF | 10400, 10500, 10700 | `qpdf`, `gs`, `pdf2john.pl` | Skipped. `gs` writes the plain PDF that `qpdf` then encrypts. |
 | OpenSSH key | 22931 | `ssh-keygen`, `ssh2john.py` | Skipped. |
 | LUKS1 | 29511 to 29543 | `cryptsetup`, `sudo` | Skipped. |
@@ -72,10 +71,10 @@ end.
 `install_dependencies.sh` installs all of it, including the ones that are easy
 to get wrong:
 
-* **John jumbo** for `zip2john`, `gpg2john`, `rar2john`, `7z2john.pl`,
+* **John jumbo** for `gpg2john`, `rar2john`, `7z2john.pl`,
   `pdf2john.pl` and `ssh2john.py`. No package has them:
   `apt install john` is core John and ships none of them, so the script builds
-  jumbo in `$HOME/john`. Override with `ZIP2JOHN=`, `GPG2JOHN=`, `RAR2JOHN=`,
+  jumbo in `$HOME/john`. Override with `GPG2JOHN=`, `RAR2JOHN=`,
   `SEVENZIP2JOHN=`, `PDF2JOHN=`, `SSH2JOHN=`; otherwise `PATH` then
   `$HOME/john/run/`.
 * **rar 6.12** for the RAR3 modes. No package either: `apt install rar` is 7.x,

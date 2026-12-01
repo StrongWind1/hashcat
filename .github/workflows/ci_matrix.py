@@ -44,7 +44,7 @@ PR_MODE_CAP = {"test": 30, "fuzz": 20}
 # 14600 most of all because it loops ~72 LUKS files. Anything unlisted costs 1.
 
 MINIMAL_MODES  = [0, 100, 110, 400, 500, 2600, 3000, 3200, 6211, 11600, 12500, 13711, 14200, 14511,
-                  14600, 14900, 15400, 15700, 20510, 22000, 29511, 33000, 33500, 34100]
+                  14600, 14900, 15400, 15700, 22000, 29511, 33000, 33500, 34100, 46410]
 MINIMAL_WEIGHT = {14600: 12, 13711: 6, 3200: 4, 34100: 3, 29511: 3, 6211: 2, 14511: 2, 400: 2, 500: 2}
 MINIMAL_SHARDS = 6
 
@@ -258,6 +258,18 @@ MODE_OF = {
     "fuzz": [re.compile(r"^src/modules/module_(\d{5})\.c$")],
 }
 
+# Files that a few modules or kernels include rather than own, and the modes that include them. A
+# change to one is a change to those modes, as a change to their own files is. A fuzz target links
+# the parser of its mode and no kernel, so only the files in src/ count for the fuzz run.
+
+INCLUDED_BY = {
+    "src/modules/zip_traditional.c": [46100],
+    "src/modules/zip_strong.c":      [46300, 46310, 46320],
+    "src/modules/zip_keys.c":        [46400, 46410],
+    "OpenCL/inc_zip_traditional.cl": [46100],
+    "OpenCL/inc_zip_inflate.cl":     [21800, 34900, 46100, 46200],
+}
+
 
 def modes_on_disk(kind):
     modes = set()
@@ -422,6 +434,13 @@ def main():
                     # Only a mode the suite can still run counts as covering this file. OpenCL/m72000-pure.cl
                     # names a mode that no longer exists, and mode 74000 is what loads that kernel now, so
                     # attributing the file to 72000 and letting the pool drop it again would test nothing.
+
+                    if mode in pool:
+                        hit = True
+
+            if (kind == "test") or path.startswith("src/"):
+                for mode in INCLUDED_BY.get(path, []):
+                    impacted.add(mode)
 
                     if mode in pool:
                         hit = True
