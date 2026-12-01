@@ -140,7 +140,7 @@ install_pyenv ()
 # The -g tools with no package. Everything below is optional: without one, -g records a skip that
 # names it and carries on, for that format only.
 
-# John the Ripper jumbo, for zip2john, gpg2john, rar2john, 7z2john.pl, pdf2john.pl and
+# John the Ripper jumbo, for zip2john, gpg2john, 7z2john.pl, pdf2john.pl and
 # ssh2john.py. Note that apt install john is core John, which ships none of them. test.py looks on PATH and then at ${HOME}/john/run.
 
 install_john ()
@@ -173,8 +173,8 @@ install_john ()
   fi
 }
 
-# rar 6.12, for the RAR3 modes. apt install rar is 7.x, which can only write RAR5, so the -ma4
-# switch the RAR3 modes need is gone. This is a static binary and needs no root, and test.py looks
+# rar 6.12, for the RAR 3.0 mode. apt install rar is 7.x, which can only write RAR 5.0, so the -ma4
+# switch the RAR 3.0 mode needs is gone. This is a static binary and needs no root, and test.py looks
 # at ${HOME}/rar-old by default.
 
 install_rar ()

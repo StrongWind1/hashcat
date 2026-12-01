@@ -27,29 +27,37 @@
 
 #if defined IS_NV
 
-#define RAR3_COUNTER_0(i,w) hc_byte_perm_S ((i), (w), 0x0124)
-#define RAR3_COUNTER_1(i,w) hc_byte_perm_S ((i), (w), 0x7012)
-#define RAR3_COUNTER_2(i,w) hc_byte_perm_S ((i), (w), 0x7601)
-#define RAR3_COUNTER_3(i,w) hc_byte_perm_S ((i), (w), 0x7650)
-#define RAR3_COUNTER_4(i,w) hc_byte_perm_S ((i), (w), 0x1254)
+#define RAR30_COUNTER_0(i,w) hc_byte_perm_S ((i), (w), 0x0124)
+#define RAR30_COUNTER_1(i,w) hc_byte_perm_S ((i), (w), 0x7012)
+#define RAR30_COUNTER_2(i,w) hc_byte_perm_S ((i), (w), 0x7601)
+#define RAR30_COUNTER_3(i,w) hc_byte_perm_S ((i), (w), 0x7650)
+#define RAR30_COUNTER_4(i,w) hc_byte_perm_S ((i), (w), 0x1254)
 
 #else
 
-#define RAR3_COUNTER_0(i,w) ((w) | iter_s)
-#define RAR3_COUNTER_1(i,w) ((w) | (iter_s >>  8))
-#define RAR3_COUNTER_2(i,w) ((w) | (iter_s >> 16))
-#define RAR3_COUNTER_3(i,w) ((w) | (iter_s >> 24))
-#define RAR3_COUNTER_4(i,w) ((w) | (iter_s <<  8))
+#define RAR30_COUNTER_0(i,w) ((w) | iter_s)
+#define RAR30_COUNTER_1(i,w) ((w) | (iter_s >>  8))
+#define RAR30_COUNTER_2(i,w) ((w) | (iter_s >> 16))
+#define RAR30_COUNTER_3(i,w) ((w) | (iter_s >> 24))
+#define RAR30_COUNTER_4(i,w) ((w) | (iter_s <<  8))
 
 #endif
 
-typedef struct rar3_tmp
+typedef struct rar30_hook
+{
+  u32 ukey[4];
+  u32 iv[4];
+  u32 hook_success;
+
+} rar30_hook_t;
+
+typedef struct rar30_tmp
 {
   u32 dgst[17][5];
 
-} rar3_tmp_t;
+} rar30_tmp_t;
 
-KERNEL_FQ KERNEL_FA void m12500_init (KERN_ATTR_TMPS (rar3_tmp_t))
+KERNEL_FQ KERNEL_FA void m46700_init (KERN_ATTR_TMPS_HOOKS (rar30_tmp_t, rar30_hook_t))
 {
   /**
    * base
@@ -66,7 +74,7 @@ KERNEL_FQ KERNEL_FA void m12500_init (KERN_ATTR_TMPS (rar3_tmp_t))
   tmps[gid].dgst[0][4] = SHA1M_E;
 }
 
-KERNEL_FQ KERNEL_FA void m12500_loop (KERN_ATTR_TMPS (rar3_tmp_t))
+KERNEL_FQ KERNEL_FA void m46700_loop (KERN_ATTR_TMPS_HOOKS (rar30_tmp_t, rar30_hook_t))
 {
   const u64 gid = get_global_id (0);
 
@@ -200,149 +208,149 @@ KERNEL_FQ KERNEL_FA void m12500_loop (KERN_ATTR_TMPS (rar3_tmp_t))
 
         switch (k)
         {
-          case  0: w[ 0] = RAR3_COUNTER_0 (iter, w[ 0]);
+          case  0: w[ 0] = RAR30_COUNTER_0 (iter, w[ 0]);
                    break;
-          case  1: w[ 0] = RAR3_COUNTER_1 (iter, w[ 0]);
+          case  1: w[ 0] = RAR30_COUNTER_1 (iter, w[ 0]);
                    break;
-          case  2: w[ 0] = RAR3_COUNTER_2 (iter, w[ 0]);
+          case  2: w[ 0] = RAR30_COUNTER_2 (iter, w[ 0]);
                    break;
-          case  3: w[ 0] = RAR3_COUNTER_3 (iter, w[ 0]);
-                   w[ 1] = RAR3_COUNTER_4 (iter, w[ 1]);
+          case  3: w[ 0] = RAR30_COUNTER_3 (iter, w[ 0]);
+                   w[ 1] = RAR30_COUNTER_4 (iter, w[ 1]);
                    break;
-          case  4: w[ 1] = RAR3_COUNTER_0 (iter, w[ 1]);
+          case  4: w[ 1] = RAR30_COUNTER_0 (iter, w[ 1]);
                    break;
-          case  5: w[ 1] = RAR3_COUNTER_1 (iter, w[ 1]);
+          case  5: w[ 1] = RAR30_COUNTER_1 (iter, w[ 1]);
                    break;
-          case  6: w[ 1] = RAR3_COUNTER_2 (iter, w[ 1]);
+          case  6: w[ 1] = RAR30_COUNTER_2 (iter, w[ 1]);
                    break;
-          case  7: w[ 1] = RAR3_COUNTER_3 (iter, w[ 1]);
-                   w[ 2] = RAR3_COUNTER_4 (iter, w[ 2]);
+          case  7: w[ 1] = RAR30_COUNTER_3 (iter, w[ 1]);
+                   w[ 2] = RAR30_COUNTER_4 (iter, w[ 2]);
                    break;
-          case  8: w[ 2] = RAR3_COUNTER_0 (iter, w[ 2]);
+          case  8: w[ 2] = RAR30_COUNTER_0 (iter, w[ 2]);
                    break;
-          case  9: w[ 2] = RAR3_COUNTER_1 (iter, w[ 2]);
+          case  9: w[ 2] = RAR30_COUNTER_1 (iter, w[ 2]);
                    break;
-          case 10: w[ 2] = RAR3_COUNTER_2 (iter, w[ 2]);
+          case 10: w[ 2] = RAR30_COUNTER_2 (iter, w[ 2]);
                    break;
-          case 11: w[ 2] = RAR3_COUNTER_3 (iter, w[ 2]);
-                   w[ 3] = RAR3_COUNTER_4 (iter, w[ 3]);
+          case 11: w[ 2] = RAR30_COUNTER_3 (iter, w[ 2]);
+                   w[ 3] = RAR30_COUNTER_4 (iter, w[ 3]);
                    break;
-          case 12: w[ 3] = RAR3_COUNTER_0 (iter, w[ 3]);
+          case 12: w[ 3] = RAR30_COUNTER_0 (iter, w[ 3]);
                    break;
-          case 13: w[ 3] = RAR3_COUNTER_1 (iter, w[ 3]);
+          case 13: w[ 3] = RAR30_COUNTER_1 (iter, w[ 3]);
                    break;
-          case 14: w[ 3] = RAR3_COUNTER_2 (iter, w[ 3]);
+          case 14: w[ 3] = RAR30_COUNTER_2 (iter, w[ 3]);
                    break;
-          case 15: w[ 3] = RAR3_COUNTER_3 (iter, w[ 3]);
-                   w[ 4] = RAR3_COUNTER_4 (iter, w[ 4]);
+          case 15: w[ 3] = RAR30_COUNTER_3 (iter, w[ 3]);
+                   w[ 4] = RAR30_COUNTER_4 (iter, w[ 4]);
                    break;
-          case 16: w[ 4] = RAR3_COUNTER_0 (iter, w[ 4]);
+          case 16: w[ 4] = RAR30_COUNTER_0 (iter, w[ 4]);
                    break;
-          case 17: w[ 4] = RAR3_COUNTER_1 (iter, w[ 4]);
+          case 17: w[ 4] = RAR30_COUNTER_1 (iter, w[ 4]);
                    break;
-          case 18: w[ 4] = RAR3_COUNTER_2 (iter, w[ 4]);
+          case 18: w[ 4] = RAR30_COUNTER_2 (iter, w[ 4]);
                    break;
-          case 19: w[ 4] = RAR3_COUNTER_3 (iter, w[ 4]);
-                   w[ 5] = RAR3_COUNTER_4 (iter, w[ 5]);
+          case 19: w[ 4] = RAR30_COUNTER_3 (iter, w[ 4]);
+                   w[ 5] = RAR30_COUNTER_4 (iter, w[ 5]);
                    break;
-          case 20: w[ 5] = RAR3_COUNTER_0 (iter, w[ 5]);
+          case 20: w[ 5] = RAR30_COUNTER_0 (iter, w[ 5]);
                    break;
-          case 21: w[ 5] = RAR3_COUNTER_1 (iter, w[ 5]);
+          case 21: w[ 5] = RAR30_COUNTER_1 (iter, w[ 5]);
                    break;
-          case 22: w[ 5] = RAR3_COUNTER_2 (iter, w[ 5]);
+          case 22: w[ 5] = RAR30_COUNTER_2 (iter, w[ 5]);
                    break;
-          case 23: w[ 5] = RAR3_COUNTER_3 (iter, w[ 5]);
-                   w[ 6] = RAR3_COUNTER_4 (iter, w[ 6]);
+          case 23: w[ 5] = RAR30_COUNTER_3 (iter, w[ 5]);
+                   w[ 6] = RAR30_COUNTER_4 (iter, w[ 6]);
                    break;
-          case 24: w[ 6] = RAR3_COUNTER_0 (iter, w[ 6]);
+          case 24: w[ 6] = RAR30_COUNTER_0 (iter, w[ 6]);
                    break;
-          case 25: w[ 6] = RAR3_COUNTER_1 (iter, w[ 6]);
+          case 25: w[ 6] = RAR30_COUNTER_1 (iter, w[ 6]);
                    break;
-          case 26: w[ 6] = RAR3_COUNTER_2 (iter, w[ 6]);
+          case 26: w[ 6] = RAR30_COUNTER_2 (iter, w[ 6]);
                    break;
-          case 27: w[ 6] = RAR3_COUNTER_3 (iter, w[ 6]);
-                   w[ 7] = RAR3_COUNTER_4 (iter, w[ 7]);
+          case 27: w[ 6] = RAR30_COUNTER_3 (iter, w[ 6]);
+                   w[ 7] = RAR30_COUNTER_4 (iter, w[ 7]);
                    break;
-          case 28: w[ 7] = RAR3_COUNTER_0 (iter, w[ 7]);
+          case 28: w[ 7] = RAR30_COUNTER_0 (iter, w[ 7]);
                    break;
-          case 29: w[ 7] = RAR3_COUNTER_1 (iter, w[ 7]);
+          case 29: w[ 7] = RAR30_COUNTER_1 (iter, w[ 7]);
                    break;
-          case 30: w[ 7] = RAR3_COUNTER_2 (iter, w[ 7]);
+          case 30: w[ 7] = RAR30_COUNTER_2 (iter, w[ 7]);
                    break;
-          case 31: w[ 7] = RAR3_COUNTER_3 (iter, w[ 7]);
-                   w[ 8] = RAR3_COUNTER_4 (iter, w[ 8]);
+          case 31: w[ 7] = RAR30_COUNTER_3 (iter, w[ 7]);
+                   w[ 8] = RAR30_COUNTER_4 (iter, w[ 8]);
                    break;
-          case 32: w[ 8] = RAR3_COUNTER_0 (iter, w[ 8]);
+          case 32: w[ 8] = RAR30_COUNTER_0 (iter, w[ 8]);
                    break;
-          case 33: w[ 8] = RAR3_COUNTER_1 (iter, w[ 8]);
+          case 33: w[ 8] = RAR30_COUNTER_1 (iter, w[ 8]);
                    break;
-          case 34: w[ 8] = RAR3_COUNTER_2 (iter, w[ 8]);
+          case 34: w[ 8] = RAR30_COUNTER_2 (iter, w[ 8]);
                    break;
-          case 35: w[ 8] = RAR3_COUNTER_3 (iter, w[ 8]);
-                   w[ 9] = RAR3_COUNTER_4 (iter, w[ 9]);
+          case 35: w[ 8] = RAR30_COUNTER_3 (iter, w[ 8]);
+                   w[ 9] = RAR30_COUNTER_4 (iter, w[ 9]);
                    break;
-          case 36: w[ 9] = RAR3_COUNTER_0 (iter, w[ 9]);
+          case 36: w[ 9] = RAR30_COUNTER_0 (iter, w[ 9]);
                    break;
-          case 37: w[ 9] = RAR3_COUNTER_1 (iter, w[ 9]);
+          case 37: w[ 9] = RAR30_COUNTER_1 (iter, w[ 9]);
                    break;
-          case 38: w[ 9] = RAR3_COUNTER_2 (iter, w[ 9]);
+          case 38: w[ 9] = RAR30_COUNTER_2 (iter, w[ 9]);
                    break;
-          case 39: w[ 9] = RAR3_COUNTER_3 (iter, w[ 9]);
-                   w[10] = RAR3_COUNTER_4 (iter, w[10]);
+          case 39: w[ 9] = RAR30_COUNTER_3 (iter, w[ 9]);
+                   w[10] = RAR30_COUNTER_4 (iter, w[10]);
                    break;
-          case 40: w[10] = RAR3_COUNTER_0 (iter, w[10]);
+          case 40: w[10] = RAR30_COUNTER_0 (iter, w[10]);
                    break;
-          case 41: w[10] = RAR3_COUNTER_1 (iter, w[10]);
+          case 41: w[10] = RAR30_COUNTER_1 (iter, w[10]);
                    break;
-          case 42: w[10] = RAR3_COUNTER_2 (iter, w[10]);
+          case 42: w[10] = RAR30_COUNTER_2 (iter, w[10]);
                    break;
-          case 43: w[10] = RAR3_COUNTER_3 (iter, w[10]);
-                   w[11] = RAR3_COUNTER_4 (iter, w[11]);
+          case 43: w[10] = RAR30_COUNTER_3 (iter, w[10]);
+                   w[11] = RAR30_COUNTER_4 (iter, w[11]);
                    break;
-          case 44: w[11] = RAR3_COUNTER_0 (iter, w[11]);
+          case 44: w[11] = RAR30_COUNTER_0 (iter, w[11]);
                    break;
-          case 45: w[11] = RAR3_COUNTER_1 (iter, w[11]);
+          case 45: w[11] = RAR30_COUNTER_1 (iter, w[11]);
                    break;
-          case 46: w[11] = RAR3_COUNTER_2 (iter, w[11]);
+          case 46: w[11] = RAR30_COUNTER_2 (iter, w[11]);
                    break;
-          case 47: w[11] = RAR3_COUNTER_3 (iter, w[11]);
-                   w[12] = RAR3_COUNTER_4 (iter, w[12]);
+          case 47: w[11] = RAR30_COUNTER_3 (iter, w[11]);
+                   w[12] = RAR30_COUNTER_4 (iter, w[12]);
                    break;
-          case 48: w[12] = RAR3_COUNTER_0 (iter, w[12]);
+          case 48: w[12] = RAR30_COUNTER_0 (iter, w[12]);
                    break;
-          case 49: w[12] = RAR3_COUNTER_1 (iter, w[12]);
+          case 49: w[12] = RAR30_COUNTER_1 (iter, w[12]);
                    break;
-          case 50: w[12] = RAR3_COUNTER_2 (iter, w[12]);
+          case 50: w[12] = RAR30_COUNTER_2 (iter, w[12]);
                    break;
-          case 51: w[12] = RAR3_COUNTER_3 (iter, w[12]);
-                   w[13] = RAR3_COUNTER_4 (iter, w[13]);
+          case 51: w[12] = RAR30_COUNTER_3 (iter, w[12]);
+                   w[13] = RAR30_COUNTER_4 (iter, w[13]);
                    break;
-          case 52: w[13] = RAR3_COUNTER_0 (iter, w[13]);
+          case 52: w[13] = RAR30_COUNTER_0 (iter, w[13]);
                    break;
-          case 53: w[13] = RAR3_COUNTER_1 (iter, w[13]);
+          case 53: w[13] = RAR30_COUNTER_1 (iter, w[13]);
                    break;
-          case 54: w[13] = RAR3_COUNTER_2 (iter, w[13]);
+          case 54: w[13] = RAR30_COUNTER_2 (iter, w[13]);
                    break;
-          case 55: w[13] = RAR3_COUNTER_3 (iter, w[13]);
-                   w[14] = RAR3_COUNTER_4 (iter, w[14]);
+          case 55: w[13] = RAR30_COUNTER_3 (iter, w[13]);
+                   w[14] = RAR30_COUNTER_4 (iter, w[14]);
                    break;
-          case 56: w[14] = RAR3_COUNTER_0 (iter, w[14]);
+          case 56: w[14] = RAR30_COUNTER_0 (iter, w[14]);
                    break;
-          case 57: w[14] = RAR3_COUNTER_1 (iter, w[14]);
+          case 57: w[14] = RAR30_COUNTER_1 (iter, w[14]);
                    break;
-          case 58: w[14] = RAR3_COUNTER_2 (iter, w[14]);
+          case 58: w[14] = RAR30_COUNTER_2 (iter, w[14]);
                    break;
-          case 59: w[14] = RAR3_COUNTER_3 (iter, w[14]);
-                   w[15] = RAR3_COUNTER_4 (iter, w[15]);
+          case 59: w[14] = RAR30_COUNTER_3 (iter, w[14]);
+                   w[15] = RAR30_COUNTER_4 (iter, w[15]);
                    break;
-          case 60: w[15] = RAR3_COUNTER_0 (iter, w[15]);
+          case 60: w[15] = RAR30_COUNTER_0 (iter, w[15]);
                    break;
-          case 61: w[15] = RAR3_COUNTER_1 (iter, w[15]);
+          case 61: w[15] = RAR30_COUNTER_1 (iter, w[15]);
                    break;
-          case 62: w[15] = RAR3_COUNTER_2 (iter, w[15]);
+          case 62: w[15] = RAR30_COUNTER_2 (iter, w[15]);
                    break;
-          case 63: w[15] = RAR3_COUNTER_3 (iter, w[15]);
-                   tmp   = RAR3_COUNTER_4 (iter, tmp);
+          case 63: w[15] = RAR30_COUNTER_3 (iter, w[15]);
+                   tmp   = RAR30_COUNTER_4 (iter, tmp);
                    break;
         }
 
@@ -368,7 +376,162 @@ KERNEL_FQ KERNEL_FA void m12500_loop (KERN_ATTR_TMPS (rar3_tmp_t))
   tmps[gid].dgst[init_pos + 1][4] = dgst[4];
 }
 
-KERNEL_FQ KERNEL_FA void m12500_comp (KERN_ATTR_TMPS (rar3_tmp_t))
+// Type 1 (file-level) hashes are verified on the host: this hands it the AES key and the IV.
+
+KERNEL_FQ KERNEL_FA void m46700_hook23 (KERN_ATTR_TMPS_HOOKS (rar30_tmp_t, rar30_hook_t))
+{
+  const u64 gid = get_global_id (0);
+
+  if (gid >= GID_CNT) return;
+
+  if (salt_bufs[SALT_POS_HOST].salt_len != 8) return;
+
+  const u32 pw_len = MIN (pws[gid].pw_len, 40);
+
+  const u32 salt_len = 8;
+
+  const u32 p3 = pw_len + salt_len + 3;
+
+  u32 w0[4];
+  u32 w1[4];
+  u32 w2[4];
+  u32 w3[4];
+
+  w0[0] = 0x80000000;
+  w0[1] = 0;
+  w0[2] = 0;
+  w0[3] = 0;
+  w1[0] = 0;
+  w1[1] = 0;
+  w1[2] = 0;
+  w1[3] = 0;
+  w2[0] = 0;
+  w2[1] = 0;
+  w2[2] = 0;
+  w2[3] = 0;
+  w3[0] = 0;
+  w3[1] = 0;
+  w3[2] = 0;
+  w3[3] = (p3 * ROUNDS) * 8;
+
+  u32 dgst[5];
+
+  dgst[0] = tmps[gid].dgst[16][0];
+  dgst[1] = tmps[gid].dgst[16][1];
+  dgst[2] = tmps[gid].dgst[16][2];
+  dgst[3] = tmps[gid].dgst[16][3];
+  dgst[4] = tmps[gid].dgst[16][4];
+
+  sha1_transform (w0, w1, w2, w3, dgst);
+
+  u32 ukey[4];
+
+  ukey[0] = hc_swap32_S (dgst[0]);
+  ukey[1] = hc_swap32_S (dgst[1]);
+  ukey[2] = hc_swap32_S (dgst[2]);
+  ukey[3] = hc_swap32_S (dgst[3]);
+
+  u32 iv[4];
+
+  iv[0] = 0;
+  iv[1] = 0;
+  iv[2] = 0;
+  iv[3] = 0;
+
+  for (int i = 0; i < 16; i++)
+  {
+    u32 pw_buf[10];
+
+    pw_buf[0] = pws[gid].i[0];
+    pw_buf[1] = pws[gid].i[1];
+    pw_buf[2] = pws[gid].i[2];
+    pw_buf[3] = pws[gid].i[3];
+    pw_buf[4] = pws[gid].i[4];
+    pw_buf[5] = pws[gid].i[5];
+    pw_buf[6] = pws[gid].i[6];
+    pw_buf[7] = pws[gid].i[7];
+    pw_buf[8] = pws[gid].i[8];
+    pw_buf[9] = pws[gid].i[9];
+
+    //const u32 pw_len = pws[gid].pw_len;
+
+    u32 salt_buf[2];
+
+    salt_buf[0] = salt_bufs[SALT_POS_HOST].salt_buf[0];
+    salt_buf[1] = salt_bufs[SALT_POS_HOST].salt_buf[1];
+
+    //const u32 salt_len = 8;
+
+    //const u32 p3 = pw_len + salt_len + 3;
+
+    u32 w[16];
+
+    w[ 0] = 0;
+    w[ 1] = 0;
+    w[ 2] = 0;
+    w[ 3] = 0;
+    w[ 4] = 0;
+    w[ 5] = 0;
+    w[ 6] = 0;
+    w[ 7] = 0;
+    w[ 8] = 0;
+    w[ 9] = 0;
+    w[10] = 0;
+    w[11] = 0;
+    w[12] = 0;
+    w[13] = 0;
+    w[14] = 0;
+    w[15] = 0;
+
+    u32 p = 0;
+
+    for (u32 j = 0; j < pw_len; j++, p += 1)
+    {
+      PUTCHAR_BE (w, p, GETCHAR (pw_buf, j));
+    }
+
+    for (u32 j = 0; j < salt_len; j++, p += 1)
+    {
+      PUTCHAR_BE (w, p, GETCHAR (salt_buf, j));
+    }
+
+    const u32 iter_pos = i * (ROUNDS / 16);
+
+    PUTCHAR_BE (w, p + 0, (iter_pos >>  0) & 0xff);
+    PUTCHAR_BE (w, p + 1, (iter_pos >>  8) & 0xff);
+    PUTCHAR_BE (w, p + 2, (iter_pos >> 16) & 0xff);
+
+    PUTCHAR_BE (w, p3, 0x80);
+
+    w[15] = ((iter_pos + 1) * p3) * 8;
+
+    u32 dgst[5];
+
+    dgst[0] = tmps[gid].dgst[i][0];
+    dgst[1] = tmps[gid].dgst[i][1];
+    dgst[2] = tmps[gid].dgst[i][2];
+    dgst[3] = tmps[gid].dgst[i][3];
+    dgst[4] = tmps[gid].dgst[i][4];
+
+    sha1_transform (w + 0, w + 4, w + 8, w + 12, dgst);
+
+    PUTCHAR (iv, i, dgst[4] & 0xff);
+  }
+
+  hooks[gid].ukey[0] = ukey[0];
+  hooks[gid].ukey[1] = ukey[1];
+  hooks[gid].ukey[2] = ukey[2];
+  hooks[gid].ukey[3] = ukey[3];
+
+  hooks[gid].iv[0] = iv[0];
+  hooks[gid].iv[1] = iv[1];
+  hooks[gid].iv[2] = iv[2];
+  hooks[gid].iv[3] = iv[3];
+
+  hooks[gid].hook_success = 0;
+}
+
+KERNEL_FQ KERNEL_FA void m46700_comp (KERN_ATTR_TMPS_HOOKS (rar30_tmp_t, rar30_hook_t))
 {
   const u64 gid = get_global_id (0);
   const u64 lid = get_local_id (0);
@@ -426,6 +589,29 @@ KERNEL_FQ KERNEL_FA void m12500_comp (KERN_ATTR_TMPS (rar3_tmp_t))
   #endif
 
   if (gid >= GID_CNT) return;
+
+  // Type 1 (file-level): the host hook decrypted the entry and compared its CRC32.
+
+  if (salt_bufs[SALT_POS_HOST].salt_len == 8)
+  {
+    if (hooks[gid].hook_success == 1)
+    {
+      const u32 r0 = 1;
+      const u32 r1 = 0;
+      const u32 r2 = 0;
+      const u32 r3 = 0;
+
+      #define il_pos 0
+
+      #ifdef KERNEL_STATIC
+      #include COMPARE_M
+      #endif
+
+      #undef il_pos
+    }
+
+    return;
+  }
 
   /**
    * base

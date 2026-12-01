@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
@@ -758,9 +759,9 @@ LUKS_MODES = {29511, 29512, 29513, 29514, 29521, 29522, 29523, 29524,
 
 # The modes test.sh runs through its self-test vector path in a normal run (test.sh SELFTEST_MODES):
 # no .pm and no .py oracle, so the ground truth is the module's own example hash read from
-# --hash-info. 23800 is the only member today. -S runs the same path over every mode.
+# --hash-info. No mode needs it today. -S runs the same path over every mode.
 
-SELFTEST_MODES = {23800}
+SELFTEST_MODES = set()
 
 # test.sh caps a -S sweep at --runtime 60 rather than the usual 400, since a mode that has not
 # cracked by then is not going to (test.sh).
@@ -983,7 +984,7 @@ def select_modes(spec, modes):
   # span gaps, "all" is every member.
 
   # A SELFTEST_MODES member has no .py oracle but is still selectable, because test.sh runs its
-  # self-test vector in a normal run (test.sh). Fold it into the set so a single -m 23800, a
+  # self-test vector in a normal run (test.sh). Fold it into the set so a single -m of it, a
   # range that spans it, and "all" all accept it; the main loop then picks the self-test path for a
   # mode that has no .py.
 
@@ -3796,9 +3797,12 @@ def run_container_mode(args, mode, tmp):
 # for the container families (their dirs are repointed at a directory this run fills). CryptoLoop and
 # 14600 have no generator, so they are not in GEN_MODES: -g does not cover them.
 
+# The RAR modes and the version in the $rar$NN$ lines each one reads.
+RAR_LINE_VERSION = {46500: 15, 46600: 20, 46700: 30, 46800: 50}
+
 GPG_GEN_MODES      = {17010, 17020, 17030, 17040, 17050}
 PKZIP_GEN_MODES    = {17200, 17210, 17220, 17225, 17230}
-RAR_GEN_MODES      = {12500, 13000, 23700, 23800}
+RAR_GEN_MODES      = set(RAR_LINE_VERSION)
 SEVENZIP_GEN_MODES = {11600, 13600}
 PDF_GEN_MODES      = {10400, 10500, 10700}
 SSH_GEN_MODES      = {22931}
@@ -4494,25 +4498,114 @@ def gen_gpg(args, mode, tmp):
     archive_crack(args, mode, hash_file, "GPG-container %s" % label, tmp, fast=False)
 
 
-def gen_rar(args, mode, tmp):
-  # Real RAR archives. RAR3 (-ma4) needs a RARLAB rar 6.x or older; rar 7.x is RAR5 only. Hash read
-  # back with John's rar2john.
-  rar_bin = os.environ.get("RAR_BIN")
+def _rar20_wave(path):
+  # 16 bit stereo PCM of two slow waves, which rar 2.x packs with its audio coder under -mmf.
+  frames = bytearray()
 
-  if not rar_bin:
-    old = os.path.join(os.path.expanduser("~"), "rar-old", "rar")
-    rar_bin = old if os.path.exists(old) else "rar"
+  for i in range(20000):
+    left  = (i * 37) % 16000 - 8000
+    right = 6000 - (i * 23) % 12000
 
-  rar2john = _tool("RAR2JOHN", "rar2john")
+    frames += (left & 0xffff).to_bytes(2, "little") + (right & 0xffff).to_bytes(2, "little")
 
-  if not _have(rar_bin):
-    gen_skip(mode, "rar not found. Fetch rarlinux-x64-612.tar.gz from rarlab.com (NOT 'apt install rar', "
-                   "that is rar 7.x = RAR5 only), or set RAR_BIN=/path/to/rar")
-    return
+  fmt = (16).to_bytes(4, "little") + (1).to_bytes(2, "little") + (2).to_bytes(2, "little") + (44100).to_bytes(4, "little") + (176400).to_bytes(4, "little") + (4).to_bytes(2, "little") + (16).to_bytes(2, "little")
 
-  if not _have(rar2john):
-    gen_skip(mode, "rar2john not found (set RAR2JOHN=/path/to/rar2john)")
-    return
+  with open(path, "wb") as fh:
+    fh.write(b"RIFF" + (36 + len(frames)).to_bytes(4, "little") + b"WAVE" + b"fmt " + fmt + b"data" + len(frames).to_bytes(4, "little") + frames)
+
+
+def _rar50_vint(data, pos):
+  # A RAR 5.0 number: 7 bits a byte, the lowest first, and the top bit set in all but the last byte.
+  # Returns the value and the position behind it.
+  value = 0
+  shift = 0
+
+  while True:
+    byte = data[pos]
+    pos += 1
+    value |= (byte & 0x7f) << shift
+    shift += 7
+
+    if byte & 0x80 == 0:
+      return value, pos
+
+
+def _rar50_drop_check(src, dst):
+  # A copy of a RAR 5.0 archive without the password check value, so that the line hashcat gets is
+  # the type 1 one, verified on the host: the check flag is cleared in the encryption header (-hp)
+  # or in the encryption record of each file header (-p), and the header CRC32 is set again. The
+  # check value stays where it was, as bytes a reader skips. unrar t accepts such an archive.
+  with open(src, "rb") as fh:
+    data = bytearray(fh.read())
+
+  pos = data.find(b"Rar!\x1a\x07\x01\x00") + 8
+
+  while pos + 4 < len(data):
+    size, start = _rar50_vint(data, pos + 4)
+    end = start + size
+
+    head_type, at = _rar50_vint(data, start)
+    head_flags, at = _rar50_vint(data, at)
+    extra_size = 0
+    data_size = 0
+
+    if head_flags & 0x01:
+      extra_size, at = _rar50_vint(data, at)
+
+    if head_flags & 0x02:
+      data_size, at = _rar50_vint(data, at)
+
+    if head_type == 4:
+      # the encryption header: its version, then its flags
+      _, at = _rar50_vint(data, at)
+      data[at] &= 0xfe
+    elif head_type == 2:
+      # a file header: the encryption record (type 1) in its extra area, a version, then flags
+      rec = end - extra_size
+
+      while rec < end:
+        rec_size, rec_at = _rar50_vint(data, rec)
+        rec_end = rec_at + rec_size
+        rec_type, rec_at = _rar50_vint(data, rec_at)
+
+        if rec_type == 1:
+          _, rec_at = _rar50_vint(data, rec_at)
+          data[rec_at] &= 0xfe
+
+        rec = rec_end
+
+    data[pos : pos + 4] = (zlib.crc32(bytes(data[pos + 4 : end])) & 0xffffffff).to_bytes(4, "little")
+
+    # Behind the encryption header everything is encrypted, and the end header ends the archive.
+
+    if head_type in (4, 5):
+      break
+
+    pos = end + data_size
+
+  with open(dst, "wb") as fh:
+    fh.write(bytes(data))
+
+
+# The archives -g builds with RARLAB rar for the RAR 3.0 and RAR 5.0 modes: the label, the archive
+# format, the method, and the password switch, where -hp also encrypts the headers.
+
+RAR_RARLAB_BUILDS = {
+  46700: [("header", "-ma4", "-m3", "-hp"), ("stored", "-ma4", "-m0", "-p"), ("compressed", "-ma4", "-m3", "-p")],
+  46800: [("header", "-ma5", "-m3", "-hp"), ("file", "-ma5", "-m3", "-p")],
+}
+
+
+def gen_rar_modes(args, mode, tmp):
+  # Real RAR archives for the modes that read $rar$NN$ lines. Each mode is built
+  # several ways, because what it checks depends on how the entry was written: a header encrypted
+  # archive is checked against a header, a stored entry against its CRC32 after decryption, and a
+  # compressed one only after the mode has unpacked it. RAR 3.0 and RAR 5.0 come from RARLAB rar, where
+  # RAR 3.0 (-ma4) needs rar 6.x or older. No RARLAB rar for this platform writes RAR 1.5 or 2.0, so
+  # those come from the rars tool, and RAR2_BIN may name a rar 2.x for Linux, whose -mmf writes the
+  # audio blocks of RAR 2.0. A RAR 5.0 archive is also taken without its password check value, which
+  # gives the type 1 lines. The hash is read back with tools/rar2hashcat.py.
+  rar2hashcat = os.path.join(TDIR, "rar2hashcat.py")
 
   pw   = CONTAINER_PASSWORD.decode("utf-8")
   rdir = os.path.join(tmp, "rar_%d" % mode)
@@ -4524,58 +4617,87 @@ def gen_rar(args, mode, tmp):
   with open(payload, "wb") as fh:
     fh.write(b"pattern the quick brown fox jumps over the lazy dog " * 160)
 
-  # Does this rar accept -ma4 (RAR3)?
-  probe_dir = tempfile.mkdtemp()
-  probe_txt = os.path.join(probe_dir, "p.txt")
+  def arc(label):
+    return os.path.join(rdir, "%d_%s.rar" % (mode, label))
 
-  with open(probe_txt, "wb") as fh:
-    fh.write(b"probe\n")
+  if mode in (46500, 46600):
+    rars = _tool("RARS_BIN", "rars")
 
-  probe_rar = os.path.join(probe_dir, "a.rar")
-  gen_run([rar_bin, "a", "-ma4", "-p_", "-inul", probe_rar, probe_txt])
-  has_ma4 = os.path.exists(probe_rar) and os.path.getsize(probe_rar) > 0
-  shutil.rmtree(probe_dir, ignore_errors=True)
+    builds = []
 
-  if mode in (12500, 23700, 23800) and not has_ma4:
-    gen_skip(mode, "%s cannot create RAR3 (-ma4), it is likely rar 7.x; fetch rarlinux-x64-612.tar.gz "
-                   "from rarlab.com or set RAR_BIN=/path/to/rar<=6.x" % rar_bin)
-    return
+    if _have(rars):
+      fmt  = "rar%d" % RAR_LINE_VERSION[mode]
+      head = [rars, "add", "--progress", "never", "--format", fmt, "-p", pw]
 
-  arc   = os.path.join(rdir, "%d.rar" % mode)
-  token_re = r"\$RAR3\$[^:]+"
+      builds = [
+        ("stored",     head + ["--store"]),
+        ("compressed", head + ["--level", "3"]),
+      ]
 
-  builds = {
-    12500: ([rar_bin, "a", "-ma4", "-m3", "-hp" + pw, "-inul", arc, payload], "rar3-hp"),
-    23700: ([rar_bin, "a", "-ma4", "-m0", "-p" + pw, "-inul", arc, payload], "rar3-p-store"),
-    23800: ([rar_bin, "a", "-ma4", "-m3", "-p" + pw, "-inul", arc, payload], "rar3-p-compressed"),
-    13000: ([rar_bin, "a", "-p" + pw, "-inul", arc, payload], "rar5"),
-  }
+      builds = [(label, cmd + [arc(label), payload]) for label, cmd in builds]
+    else:
+      gen_skip(mode, "rars not found, the only tool here that writes RAR 1.5 and 2.0 (set RARS_BIN=/path/to/rars)")
 
-  if mode not in builds:
-    gen_skip(mode, "unsupported RAR mode for -g")
-    return
+    rar2 = os.environ.get("RAR2_BIN")
 
-  cmd, label = builds[mode]
+    if mode == 46600 and rar2:
+      if _have(rar2):
+        wave = os.path.join(sdir, "payload.wav")
 
-  if mode == 13000:
-    token_re = r"\$rar5\$[^:]+"
+        _rar20_wave(wave)
 
-  gen_run(cmd)
+        builds.append(("multimedia", [rar2, "a", "-mmf", "-m5", "-p" + pw, "-inul", arc("multimedia"), wave]))
+      else:
+        gen_skip(mode, "RAR2_BIN=%s not found" % rar2)
+  else:
+    rar_bin = os.environ.get("RAR_BIN")
 
-  if not os.path.exists(arc) or os.path.getsize(arc) == 0:
-    gen_error(mode, "rar failed to create %s" % arc)
-    return
+    if not rar_bin:
+      old = os.path.join(os.path.expanduser("~"), "rar-old", "rar")
+      rar_bin = old if os.path.exists(old) else "rar"
 
-  hash_file = os.path.join(rdir, "%d.hash" % mode)
-  rc, out   = gen_run([rar2john, arc])
-  token     = _john_extract(out, token_re)
+    if not _have(rar_bin):
+      gen_skip(mode, "rar not found. Fetch rarlinux-x64-612.tar.gz from rarlab.com, or set RAR_BIN=/path/to/rar")
+      return
 
-  if token is None:
-    gen_error(mode, "rar2john produced no hash for %s" % arc)
-    return
+    builds = [(label, [rar_bin, "a", fmt, method, switch + pw, "-inul", arc(label), payload])
+              for label, fmt, method, switch in RAR_RARLAB_BUILDS[mode]]
 
-  write_hash(hash_file, token)
-  archive_crack(args, mode, hash_file, "RAR-container %s" % label, tmp, fast=False)
+    if mode == 46800:
+      builds += [(label + "-nocheck", None) for label, _, _, _ in RAR_RARLAB_BUILDS[mode]]
+
+  token_re = r"\$rar\$%d\$\S+\$/rar\$" % RAR_LINE_VERSION[mode]
+
+  for label, cmd in builds:
+    if cmd is None:
+      # The archive of the same kind already built, without its check value.
+      source = arc(label.replace("-nocheck", ""))
+
+      if os.path.exists(source) and os.path.getsize(source) > 0:
+        _rar50_drop_check(source, arc(label))
+    else:
+      gen_run(cmd)
+
+    if not os.path.exists(arc(label)) or os.path.getsize(arc(label)) == 0:
+      if mode == 46700:
+        gen_skip(mode, "%s cannot create RAR 3.0 (-ma4), it is likely rar 7.x. Set RAR_BIN=/path/to/rar<=6.x" % cmd[0])
+      elif cmd is None:
+        gen_error(mode, "no %s to remove the check value from" % arc(label.replace("-nocheck", "")))
+      else:
+        gen_error(mode, "%s failed to create %s" % (cmd[0], arc(label)))
+
+      continue
+
+    rc, out = gen_run([sys.executable, rar2hashcat, "--all-hashes", arc(label)])
+    token   = _john_extract(out, token_re)
+
+    if token is None:
+      gen_error(mode, "rar2hashcat.py produced no hash for %s" % arc(label))
+      continue
+
+    hash_file = os.path.join(rdir, "%d_%s.hash" % (mode, label))
+    write_hash(hash_file, token)
+    archive_crack(args, mode, hash_file, "RAR-container %s" % label, tmp, fast=False)
 
 
 def gen_sevenzip(args, mode, tmp):
@@ -4747,7 +4869,7 @@ def gen_ssh(args, mode, tmp):
 ARCHIVE_GENERATORS = [
   (PKZIP_GEN_MODES,    gen_pkzip),
   (GPG_GEN_MODES,      gen_gpg),
-  (RAR_GEN_MODES,      gen_rar),
+  (RAR_GEN_MODES,      gen_rar_modes),
   (SEVENZIP_GEN_MODES, gen_sevenzip),
   (PDF_GEN_MODES,      gen_pdf),
   (SSH_GEN_MODES,      gen_ssh),
@@ -4837,8 +4959,8 @@ def run_test_coverage():
 # test.sh -M's 24 hash types, one representative per family, covering all distinct code paths
 # (test.sh). The container families contribute their first mode (6211, 13711, 14511, 29511, 34100)
 # plus LUKS1 legacy 14600, all now handled by the container full-test above.
-MINIMAL_MODES = [0, 100, 110, 400, 500, 2600, 3000, 3200, 6211, 11600, 12500, 13711, 14200, 14511,
-                 14600, 14900, 15400, 15700, 20510, 22000, 29511, 33000, 33500, 34100]
+MINIMAL_MODES = [0, 100, 110, 400, 500, 2600, 3000, 3200, 6211, 11600, 13711, 14200, 14511,
+                 14600, 14900, 15400, 15700, 20510, 22000, 29511, 33000, 33500, 34100, 46700]
 
 
 def selftest_status(rc):
@@ -7352,7 +7474,7 @@ def main():
 
       # A SELFTEST_MODES member with no .py oracle takes the self-test vector path. test.sh runs it
       # only for a slow mode, in the else branch of its per-width loop (test.sh), so a mode
-      # that is not slow prints no line, just as test.sh does. 23800 is the only member and is slow.
+      # that is not slow prints no line, just as test.sh does.
 
       if mode not in py_modes:
         if is_slow(mode):
