@@ -542,7 +542,7 @@ Callback `module_opts_type()` returns a bitmask of general workflow options, whi
 * `OPTS_TYPE_KEYBOARD_MAPPING`: Enables kernel-side character remapping from a table loaded by the host. See `docs/keyboard-layout-mapping.md`.
 * `OPTS_TYPE_DEEP_COMP_KERNEL`: Makes hashcat iterate through the esalts associated with each `salt_t` during `_comp`. See "Choosing between salt_t and an esalt" and `src/modules/module_22000.c`. A module that combines this flag with `KERN_BIT_HOOK23` gets the host part of its hook once per digest, inside the same loop, with the digest index in `kernel_param.loop_pos`, instead of once per candidate batch.
 * `OPTS_TYPE_MULTIHASH_DESPITE_ESALT`: Lets a slow hash with an esalt load several hashes that share one `salt_t`. Without this flag or `OPTS_TYPE_DEEP_COMP_KERNEL`, such a hash list is refused, because a slow-hash kernel normally reads only the esalt of the first hash under each salt. Set it for the digest-lookup design described in "Choosing between salt_t and an esalt". The per-hash target then goes in the digest rather than in the esalt, and every esalt field the kernels read must be the same for all hashes under one salt. See `src/modules/module_36000.c`, whose salt is an MD5 over the mnemonic, the derivation path and the target type. The esalt fields its kernels read are all decoded from those three.
-* `OPTS_TYPE_HOOK_SALT_PER_DIGEST`: Keeps one `hook_salt` slot per digest after salt grouping. By default digests that share a `salt_t` also share one `hook_salt` slot; with this flag each digest keeps its own, which a mode whose hook data differs per digest needs. See `src/modules/module_11600.c`.
+* `OPTS_TYPE_HOOK_SALT_PER_DIGEST`: Keeps one `hook_salt` slot per digest after salt grouping. By default digests that share a `salt_t` also share one `hook_salt` slot; with this flag each digest keeps its own, which a mode whose hook data differs per digest needs. See `src/modules/module_46900.c`.
 * `OPTS_TYPE_SUGGEST_KG`: Warns that the mode can produce collisions or false positives and suggests option `--keep-guessing`. It does not enable that option because no inverse option exists.
 * `OPTS_TYPE_RUN_KERNEL`: The mode's single-hash brute-force kernel file carries a second entry, `m<type>_r04` to `_r16`, which hashcat launches in place of `_s04` to `_s16` when the mask's right side holds the low bytes of the first word fixed over a run of words. Little-endian modes only. See `OpenCL/m00900_a3-optimized.cl`.
 * `OPTS_TYPE_COMBI_PURE_SWAP`: Lets attack-mode 1 take the larger of its two wordlists as the base when the mode runs its pure kernel. This keeps the device busy when the first wordlist is short. A swapped run places the modifier word in front of the base word, and `COMBS_MODE` is then `COMBINATOR_MODE_BASE_RIGHT`. Set the flag once the `_a1-pure.cl` kernel builds its candidate in the order `COMBS_MODE` names, as `OpenCL/m05100_a1-pure.cl` does. Optimized kernels and slow hashes swap without the flag, and `--slow-candidates` never swaps.
@@ -606,7 +606,7 @@ Callback `module_hook_extra_param_size()` reports the allocation size. At startu
 
 Both callbacks receive `hashcat_ctx_t *` first and can use the event logging functions. Initialization can therefore report why it failed, while termination can summarize information collected during the run. Because termination runs once per hook thread, a module that wants one summary line must aggregate the per-thread values and log them on the final call.
 
-See `src/modules/module_11600.c` and `src/modules/module_23800.c` for examples.
+See `src/modules/module_46900.c` and `src/modules/module_23800.c` for examples.
 
 ### module_benchmark_mask() ###
 
@@ -1182,7 +1182,7 @@ The options that only some hash-modes read are no longer fields of `user_options
 
 The 16 `OPTS_TYPE` flags that said which kernels a mode runs are removed, so a plugin that set one of them no longer compiles: `OPTS_TYPE_INIT`, `OPTS_TYPE_LOOP`, `OPTS_TYPE_COMP`, `OPTS_TYPE_LOOP_PREPARE`, `OPTS_TYPE_LOOP_EXTENDED`, `OPTS_TYPE_HOOK12`, `OPTS_TYPE_HOOK23`, `OPTS_TYPE_INIT2`, `OPTS_TYPE_LOOP2_PREPARE`, `OPTS_TYPE_LOOP2`, `OPTS_TYPE_TM_KERNEL` and `OPTS_TYPE_AUX1` to `OPTS_TYPE_AUX5`. A mode that set any of the optional ones has to name them: drop the flags from its `OPTS_TYPE`, add a `KERN_BITS` constant that combines the corresponding `KERN_BIT_*` values with bitwise OR, and return it from a `module_kern_bits()` callback that `module_init()` registers. `KERN_BIT_INIT`, `KERN_BIT_LOOP` and `KERN_BIT_COMP` are not among them, because hashcat turns those on itself for a mode that hashes outside the cracking kernel.
 
-Mode 11600 is the smallest worked example. It used one kernel flag, and porting it is four edits:
+The 7-Zip mode is the smallest worked example. It used one kernel flag, and porting it is four edits:
 drop the flag, add the constant, add the callback, and register it.
 
 ```
@@ -1209,7 +1209,7 @@ static const u64   KERN_BITS      = KERN_BIT_LOOP_PREPARE
                                   | KERN_BIT_AUX2;
 ```
 
-The kernel sources need no change. A `_hook23` kernel is still named `m11600_hook23`, and the hook
+The kernel sources need no change. A `_hook23` kernel is still named `m46900_hook23`, and the hook
 callbacks, the `_aux1` kernels and everything else keep their names and signatures. Only the way the
 module declares that it has them has moved.
 

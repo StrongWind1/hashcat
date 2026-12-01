@@ -65,11 +65,12 @@ const char          *hc_zstd_error (void);
 const char          *hc_zstd_hint  (void);
 
 // A plugin calls these instead of libzstd, so libzstd's own interface stays in the core. A 7-Zip
-// archive holds one zstd frame when its coder is 0x04f71101.
+// archive holds zstd frames when its coder is 0x04f71101.
 //
-// The stream decoder stops at the end of the frame, so bytes after the frame (AES-CBC padding on
-// a 7-Zip hash) are left unread and are not an error. A missing library is a false return, the
-// same as a decode failure, so a plugin that needs zstd should refuse the hash at parse time when
+// hc_zstd_decompress () is true once out_len bytes are out, frame after frame, skippable frames
+// included, and it stops there, so bytes after them are left unread and are not an error. A stream
+// that ends before out_len bytes is a false return. So is a missing library, the same as a decode
+// failure, so a plugin that needs zstd should refuse the hash at parse time when
 // hc_zstd_available () is false rather than discovering it later on every candidate.
 
 HC_PLUGIN_API bool hc_zstd_available  (void);

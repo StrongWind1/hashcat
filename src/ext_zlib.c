@@ -215,35 +215,3 @@ void hc_inflate_end (hc_z_stream *stream)
   if (z != NULL) z->inflateEnd (stream);
 }
 
-// A raw deflate stream, which is what zlib calls a negative window size, decompressed in one call.
-// A 7-Zip archive holds one of these when its coder is DEFLATE.
-
-bool hc_inflate_raw (const unsigned char *in, const size_t in_len, unsigned char *out, const size_t out_len)
-{
-  const hc_zlib_lib_t *z = hc_zlib ();
-
-  if (z == NULL) return false;
-
-  hc_z_stream inf;
-
-  inf.zalloc = NULL;
-  inf.zfree  = NULL;
-  inf.opaque = NULL;
-
-  inf.avail_in = in_len;
-  inf.next_in  = (unsigned char *) in;
-
-  inf.avail_out = out_len;
-  inf.next_out  = out;
-
-  if (z->inflateInit2_ (&inf, -HC_Z_MAX_WBITS, HC_ZLIB_VERSION, (int) sizeof (hc_z_stream)) != HC_Z_OK) return false;
-
-  const int rc = z->inflate (&inf, HC_Z_NO_FLUSH);
-
-  z->inflateEnd (&inf);
-
-  if (rc == HC_Z_OK) return true;
-  if (rc == HC_Z_STREAM_END) return true;
-
-  return false;
-}

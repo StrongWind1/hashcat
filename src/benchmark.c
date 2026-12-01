@@ -84,7 +84,7 @@ static const int DEFAULT_BENCHMARK_ALGORITHMS_BUF[] =
   23400,
   26100,
   23100,
-  11600,
+  46900,
   12500,
   23800,
   13000,
