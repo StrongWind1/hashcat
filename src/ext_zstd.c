@@ -158,18 +158,14 @@ bool hc_zstd_decompress (const unsigned char *in, const size_t in_len, unsigned 
 
   bool ok = false;
 
+  // The end of a frame is not the end of the stream: 7-Zip reads frame after frame, skippable
+  // frames among them, and so does the stream decoder when it is called again.
+
   for (;;)
   {
     const size_t rc = z->ZSTD_decompressStream (zds, &zout, &zin);
 
     if (z->ZSTD_isError (rc)) break;
-
-    if (rc == 0)
-    {
-      ok = true;
-
-      break;
-    }
 
     if (zout.pos == zout.size)
     {

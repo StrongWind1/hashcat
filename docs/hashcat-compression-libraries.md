@@ -20,9 +20,9 @@ The shipped Markov statistics file, `hashcat.hcstat2`, is compressed with LZMA2.
 
 Without liblzma, these commands fail at startup with an error naming the file and required library. Attack modes 0, 4, 5, 8 and 9 do not load the statistics table and are unaffected.
 
-7-Zip hashes, `-m 11600`, carry the compressed data inside the hash line and hashcat decompresses it to verify a candidate. Which library that needs depends on how the archive was written: liblzma for an LZMA1 or LZMA2 archive, zlib for a DEFLATE one.
+7-Zip hashes, `-m 46900`, carry the compressed data inside the hash line and hashcat decompresses it to verify a candidate. The decoders for LZMA, LZMA2, PPMd, BZip2, DEFLATE and Deflate64 are part of the module, so only an archive written with Zstandard needs a library, libzstd.
 
-Both libraries were previously compiled into hashcat. A system that supported these features in an earlier release may now require an additional runtime package.
+liblzma was previously compiled into hashcat. A system that supported the statistics file in an earlier release may now require an additional runtime package.
 
 ## Seeking inside a compressed wordlist
 

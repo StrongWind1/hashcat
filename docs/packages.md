@@ -19,7 +19,7 @@ A development package should include the public plugin headers and the unversion
 
 ### Compression libraries ###
 
-Hashcat no longer bundles zlib or the LZMA SDK. It loads the system zlib, liblzma and libzstd by name at run time, and starts without them, reporting a missing library only when something needs one. This makes them optional runtime dependencies rather than link-time dependencies. Two features still require them in practice. The compressed `hashcat.hcstat2` table needs liblzma, so every mask attack and `--benchmark` does. Mode 11600 needs liblzma or zlib, depending on the archive. See [hashcat-compression-libraries.md](hashcat-compression-libraries.md).
+Hashcat no longer bundles zlib or the LZMA SDK. It loads the system zlib, liblzma and libzstd by name at run time, and starts without them, reporting a missing library only when something needs one. This makes them optional runtime dependencies rather than link-time dependencies. Two features still require them in practice. The compressed `hashcat.hcstat2` table needs liblzma, so every mask attack and `--benchmark` does. Mode 46900 needs libzstd for an archive written with Zstandard. Its other decoders are part of the module, in `src/modules/sevenzip`. See [hashcat-compression-libraries.md](hashcat-compression-libraries.md).
 
 ### What `make install` places where ###
 
