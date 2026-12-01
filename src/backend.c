@@ -14981,7 +14981,8 @@ void backend_session_context_reset (hashcat_ctx_t *hashcat_ctx)
 {
   // workaround for context bug (CUDA)
   // unclear if needded for other runtimes too
-  // can be reproduced by setting src/benchmark.c to only: 17200, 15700, -1 and then -b
+  // could be reproduced by setting src/benchmark.c to only: 17200, 15700, -1 and then -b,
+  // while there was a mode 17200
   // reason is that the spilling buffer is not free'd by the runtime after use and we have no control over this buffer
   // dropping the context seem to release it
 

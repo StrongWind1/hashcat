@@ -1270,8 +1270,8 @@ def a4_vectors(mode, pairs, optimized):
   if mode in LUKS_MODES:
     return None
 
-  # Mode 20510 removes a six-byte prefix before feeding a candidate to the grammar.
-  min_length = 7 if mode == 20510 else 1
+  # Mode 46410 removes a six-byte prefix before feeding a candidate to the grammar.
+  min_length = 7 if mode == 46410 else 1
 
   if not any(len(word) < min_length for word, _ in pairs):
     return None
@@ -1507,7 +1507,7 @@ def run_single(opts, mode, pairs, args, width, file_only, pass_only, tmp):
 
     candidate = word
 
-    if mode == 20510:
+    if mode == 46410:
       # PKZIP master key, 6 byte optimization: hashcat is fed the key without its first 6 bytes and
       # reconstructs the whole password in the crack line, which output_has_crack still matches
       # against the full word. The other attacks already cut the word the same way.
@@ -1638,7 +1638,7 @@ def whole_word_single(r, attack):
   for word, digest in vectors[:max_n]:
     candidate = word
 
-    if r.mode == 20510:
+    if r.mode == 46410:
       # PKZIP master key: hashcat is fed the key without its 6 byte prefix, the recovered line still
       # carries the whole password (test.sh).
       candidate = word[6:]
@@ -1762,7 +1762,7 @@ def utf8_split_point(text, off):
   # test.sh utf8_split_point (byte offsets, since test.sh runs under LC_ALL=C). Move the split
   # back to a UTF-8 boundary so each half is valid on its own; if that lands on 0 for a real
   # split, a character sits at the very start, so go forward to the next boundary instead. The
-  # .py oracle passwords are ASCII for most modes, where this returns off unchanged, but 20510
+  # .py oracle passwords are ASCII for most modes, where this returns off unchanged, but 46410
   # uses multi byte passwords, so the boundary handling matters there.
 
   n = len(text)
@@ -1863,7 +1863,7 @@ def combinator_single_range(mode):
 
   if mode in (14000, 14100, 14300, 14900, 15400):
     smin, smax = 0, 5
-  elif mode == 20510:
+  elif mode == 46410:
     smin = 2
 
   return smin, smax
@@ -1942,7 +1942,7 @@ def run_combinator_single(r, dict1_lines, dict2_lines, dict1_path, dict2_path):
 
       d1p, d2p = dict1_path, dict2_path
 
-      if r.mode == 20510:
+      if r.mode == 46410:
         # dict line for this hash: min 0 counts from 1, otherwise it trails the hash by one
         # because init() left the length 1 line out (test.sh).
         if smin == 0:
@@ -2153,13 +2153,13 @@ def a3_single_max(mode):
 def a3_single_mask(mode, word, i):
   # test.sh attack_3 single mask (test.sh): the first i bytes become a '?d' run rewritten to
   # spell them and the rest of the password trails as literals. 14000, 14100 and 14300 hand hashcat
-  # the whole password as a literal mask instead, and 20510 drops the leading groups the mode does
+  # the whole password as a literal mask instead, and 46410 drops the leading groups the mode does
   # not keep.
 
   if mode in (14000, 14100, 14300):
     return word
 
-  if mode == 20510:
+  if mode == 46410:
     # PKZIP master key, 6 byte optimization: the kernel is fed the password with its first 6 bytes
     # dropped and reconstructs them, so the mask has to spell that stripped candidate, not the whole
     # word. Build it over the candidate directly, byte by byte, rather than cutting a literalized
@@ -2199,13 +2199,13 @@ def attack_3_single(r):
       continue
 
     # test.sh: PKZIP master key needs at least two '?d' groups to keep after the cut.
-    if r.mode == 20510 and i <= 1:
+    if r.mode == 46410 and i <= 1:
       i += 1
 
       continue
 
     # PKZIP master key: a word of 6 bytes or fewer leaves an empty mask past the cut.
-    if r.mode == 20510 and len(word) <= 6:
+    if r.mode == 46410 and len(word) <= 6:
       i += 1
 
       continue
@@ -2588,7 +2588,7 @@ def attack_6_single(r):
 
       pass_b = word
 
-      if r.mode == 20510:
+      if r.mode == 46410:
         # PKZIP master key: hashcat is fed the key without its 6 byte prefix.
         pass_b = pass_b[6:]
 
@@ -2619,7 +2619,7 @@ def attack_6_single(r):
                             extra=hybrid_extra([dict1_a6, mask]))
 
       # The search reconstructs the password from the unmodified single dicts at line i-1, so it
-      # carries the whole password even for 20510 whose run word was cut (test.sh).
+      # carries the whole password even for 46410 whose run word was cut (test.sh).
 
       line_nr = i - 1 if i > 1 else 1
 
@@ -2833,7 +2833,7 @@ def attack_7_single(r):
       d2_path  = dict2_base
       active   = custom_active
 
-      if r.mode == 20510:
+      if r.mode == 46410:
         # PKZIP master key, 6 byte optimization: the kernel is fed the password with its first 6
         # bytes dropped and reconstructs them, so the candidate the mask and the dict build between
         # them has to be that stripped password, not the whole one. A short head spells the mask,
@@ -2846,8 +2846,8 @@ def attack_7_single(r):
           continue
 
         cut        = pass_full[6:]
-        mpairs     = multi_pairs(20510, i, optimized)
-        md1, _     = build_multi_dicts(20510, i, mpairs)
+        mpairs     = multi_pairs(r.mode, i, optimized)
+        md1, _     = build_multi_dicts(r.mode, i, mpairs)
         multi_head = md1[0] if md1 else b""
         mask_len   = len(mask_literalize(mask_dots(len(multi_head)), multi_head)) // 2
 
@@ -3018,10 +3018,10 @@ def attack_7(r):
 # a6_multi_params, multi_pairs and build_multi_dicts.
 
 # The modes attack_12 reports Skip for outright: a mode that accepts one candidate length only has
-# nothing for a mask on both sides of the word to vary, and 20510 reports a plaintext that is not the
+# nothing for a mask on both sides of the word to vary, and 46410 reports a plaintext that is not the
 # candidate it was given. attack_6 and attack_7 already cover these (test.sh).
 
-A12_SKIP = {14000, 14100, 14300, 14900, 15400, 20510}
+A12_SKIP = {14000, 14100, 14300, 14900, 15400, 46410}
 
 
 def a12_single_max(mode):
@@ -3797,13 +3797,13 @@ def run_container_mode(args, mode, tmp):
 # 14600 have no generator, so they are not in GEN_MODES: -g does not cover them.
 
 GPG_GEN_MODES      = {17010, 17020, 17030, 17040, 17050}
-PKZIP_GEN_MODES    = {17200, 17210, 17220, 17225, 17230}
+ZIP_GEN_MODES      = {46100, 46200}
 RAR_GEN_MODES      = {12500, 13000, 23700, 23800}
-SEVENZIP_GEN_MODES = {11600, 13600}
+SEVENZIP_GEN_MODES = {11600}
 PDF_GEN_MODES      = {10400, 10500, 10700}
 SSH_GEN_MODES      = {22931}
 
-ARCHIVE_GEN_MODES = (GPG_GEN_MODES | PKZIP_GEN_MODES | RAR_GEN_MODES | SEVENZIP_GEN_MODES
+ARCHIVE_GEN_MODES = (GPG_GEN_MODES | ZIP_GEN_MODES | RAR_GEN_MODES | SEVENZIP_GEN_MODES
                      | PDF_GEN_MODES | SSH_GEN_MODES)
 
 # The container families -g can build. 14600 (legacy LUKS) and the CryptoLoop modes have no generator.
@@ -4322,60 +4322,103 @@ def generate_containers(args, mode, tmp):
 
 # ---- archive generators (test.sh pkzip_test/gpg_test/rar_test/sevenzip_test/pdf_gen_test/ssh_test) ----
 
-def gen_pkzip(args, mode, tmp):
-  # Real ZipCrypto archives built with InfoZip 'zip', hash read back with John's zip2john.
-  zip_bin  = _tool("ZIP_BIN", "zip")
-  zip2john = _tool("ZIP2JOHN", "zip2john")
+def gen_zip_modes(args, mode, tmp):
+  # Real ZIP archives for the modes that read $zip$N$ lines. Each mode is built several ways,
+  # because what it checks depends on how the entry was written: a stored entry is checked against
+  # its CRC-32, a deflated one is inflated, a bzip2 one is recognised by its signature, and a
+  # WinZip AES entry is checked against its authentication code. Traditional encryption comes from
+  # InfoZip zip, WinZip AES from 7-Zip. Nothing free writes PKWARE strong encryption, so modes
+  # 46300 to 46320 have no archive here. The hash is read back with tools/zip2hashcat.py.
+  global CONTAINER_PASSWORD
 
-  if not shutil.which(zip_bin):
-    gen_skip(mode, "'zip' not found (install InfoZip zip)")
-    return
+  zip2hashcat = os.path.join(TDIR, "zip2hashcat.py")
 
-  if not _have(zip2john):
-    gen_skip(mode, "zip2john not found (set ZIP2JOHN=/path/to/zip2john)")
-    return
+  # 7-Zip refuses a ZIP password that is not ASCII, and a pure run draws one that is not. Mode
+  # 46200 has no other kernel to fall back to, so its archives are built, and cracked, with the
+  # ASCII bytes of the password.
+  saved = CONTAINER_PASSWORD
 
+  if mode == 46200:
+    CONTAINER_PASSWORD = bytes(b for b in saved if b < 0x80) or b"hashcat"
+
+  try:
+    _gen_zip_modes(args, mode, tmp, zip2hashcat)
+  finally:
+    CONTAINER_PASSWORD = saved
+
+
+def _gen_zip_modes(args, mode, tmp, zip2hashcat):
   pw   = CONTAINER_PASSWORD.decode("utf-8")
-  zdir = os.path.join(tmp, "pkzip_%d" % mode)
+  zdir = os.path.join(tmp, "zipwolf_%d" % mode)
   sdir = os.path.join(zdir, "src")
   os.makedirs(sdir, exist_ok=True)
 
-  for i in (1, 2, 3, 4):
+  for i in (1, 2, 3):
     with open(os.path.join(sdir, "t%d.txt" % i), "wb") as fh:
-      fh.write(("pattern %d the quick brown fox " % i).encode() * 300)
+      fh.write(("pattern %d the quick brown fox jumps over the lazy dog " % i).encode() * 160)
 
-  with open(os.path.join(sdir, "rand.bin"), "wb") as fh:
-    fh.write(os.urandom(64))
+  t = lambda n: os.path.join(sdir, n)
 
-  zf = os.path.join(zdir, "%d.zip" % mode)
-  t  = lambda n: os.path.join(sdir, n)
+  def arc(label):
+    return os.path.join(zdir, "%d_%s.zip" % (mode, label))
 
-  builds = {
-    17200: ([zip_bin, "-9", "-e", "-P", pw, zf, t("t1.txt")], False),
-    17210: ([zip_bin, "-0", "-e", "-P", pw, zf, t("t1.txt")], False),
-    17220: ([zip_bin, "-9", "-e", "-P", pw, zf, t("t1.txt"), t("t2.txt"), t("t3.txt")], False),
-    17225: ([zip_bin, "-e", "-P", pw, zf, t("t1.txt"), t("rand.bin"), t("t2.txt")], False),
-    17230: ([zip_bin, "-9", "-e", "-P", pw, zf, t("t1.txt"), t("t2.txt"), t("t3.txt"), t("t4.txt")], True),
-  }
+  if mode == 46100:
+    zip_bin = _tool("ZIP_BIN", "zip")
 
-  if mode not in builds:
-    gen_skip(mode, "unsupported PKZIP mode for -g")
-    return
+    if not shutil.which(zip_bin):
+      gen_skip(mode, "'zip' not found (install InfoZip zip)")
+      return
 
-  cmd, checksum = builds[mode]
-  gen_run(cmd)
+    head = [zip_bin, "-q", "-X", "-e", "-P", pw]
 
-  hash_file = os.path.join(zdir, "%d.hash" % mode)
-  extra     = ["-c"] if checksum else []
-  rc, out   = gen_run([zip2john] + extra + [zf])
-  token     = _john_extract(out, r"\$pkzip2?\$[^:]+")
+    builds = [
+      ("stored",       head + ["-0", arc("stored"), t("t1.txt")]),
+      ("deflate",      head + ["-9", arc("deflate"), t("t1.txt")]),
+      ("bzip2",        head + ["-Z", "bzip2", arc("bzip2"), t("t1.txt")]),
+      ("three_stored", head + ["-0", arc("three_stored"), t("t1.txt"), t("t2.txt"), t("t3.txt")]),
+    ]
+  else:
+    sevenzip = _tool("SEVENZIP_BIN", "7z")
 
-  if token is None:
-    gen_error(mode, "zip2john produced no hash for %s" % zf)
-    return
+    if not _have(sevenzip):
+      gen_skip(mode, "7z not found (set SEVENZIP_BIN=/path/to/7z)")
+      return
 
-  write_hash(hash_file, token)
-  archive_crack(args, mode, hash_file, "PKZIP-container", tmp, fast=True)
+    head = [sevenzip, "a", "-tzip", "-p" + pw]
+
+    builds = [
+      ("aes128",        head + ["-mem=AES128", arc("aes128"), t("t1.txt")]),
+      ("aes192",        head + ["-mem=AES192", arc("aes192"), t("t1.txt")]),
+      ("aes256",        head + ["-mem=AES256", arc("aes256"), t("t1.txt")]),
+      ("aes256_stored", head + ["-mem=AES256", "-mm=Copy", arc("aes256_stored"), t("t1.txt")]),
+    ]
+
+  token_re = r"\$zip\$%d\$\S+\$/zip\$" % (1 if mode == 46100 else 2)
+
+  for label, cmd in builds:
+    # both tools add to an archive that is already there, and 7-Zip refuses to when it is encrypted
+
+    if os.path.exists(arc(label)):
+      os.remove(arc(label))
+
+    rc, out = gen_run(cmd)
+
+    if not os.path.exists(arc(label)) or os.path.getsize(arc(label)) == 0:
+      said = out.decode("utf-8", "replace").strip().splitlines()
+
+      gen_error(mode, "%s failed to create %s: %s" % (cmd[0], arc(label), said[-1] if said else "no output"))
+      continue
+
+    rc, out = gen_run([sys.executable, zip2hashcat, "-q", arc(label)])
+    token   = _john_extract(out, token_re)
+
+    if token is None:
+      gen_error(mode, "zip2hashcat.py produced no hash for %s" % arc(label))
+      continue
+
+    hash_file = os.path.join(zdir, "%d_%s.hash" % (mode, label))
+    write_hash(hash_file, token)
+    archive_crack(args, mode, hash_file, "ZIP-container %s" % label, tmp, fast=False)
 
 
 def gen_gpg(args, mode, tmp):
@@ -4579,12 +4622,10 @@ def gen_rar(args, mode, tmp):
 
 
 def gen_sevenzip(args, mode, tmp):
-  # 11600 from a 7-Zip archive (7z2john.pl), 13600 WinZip AES from a zip (zip2john). 11600 is built
-  # four ways because the mode decrypts and decompresses a block and checks a CRC, so the codec is
-  # part of what is under test.
+  # 11600 from a 7-Zip archive (7z2john.pl). It is built four ways because the mode decrypts and
+  # decompresses a block and checks a CRC, so the codec is part of what is under test.
   sevenzip = _tool("SEVENZIP_BIN", "7z")
   sz2john  = _tool("SEVENZIP2JOHN", "7z2john.pl")
-  zip2john = _tool("ZIP2JOHN", "zip2john")
 
   if not shutil.which(sevenzip):
     gen_skip(mode, "7z not found (apt install p7zip-full, or set SEVENZIP_BIN=/path/to/7z)")
@@ -4611,27 +4652,15 @@ def gen_sevenzip(args, mode, tmp):
 
     variants = [("lzma2-header-encrypted", ["-mhe=on"]), ("lzma2-header-plain", ["-mhe=off"]),
                 ("stored", ["-mhe=on", "-m0=Copy"]), ("bzip2", ["-mhe=on", "-m0=BZip2"])]
-  elif mode == 13600:
-    if not _have(zip2john):
-      gen_skip(mode, "zip2john not found (set ZIP2JOHN=/path/to/zip2john)")
-      return
-
-    variants = [("aes128", ["-mem=AES128"]), ("aes256", ["-mem=AES256"])]
   else:
     gen_skip(mode, "unsupported 7z mode for -g")
     return
 
   for label, opts in variants:
-    if mode == 13600:
-      archive   = os.path.join(sdir, "%d_%s.zip" % (mode, label))
-      gen_run([sevenzip, "a", "-tzip"] + opts + ["-p" + pw, archive, payload])
-      rc, out   = gen_run([zip2john, archive])
-      token     = _john_extract(out, r"\$zip2\$[^:]*")
-    else:
-      archive   = os.path.join(sdir, "%d_%s.7z" % (mode, label))
-      gen_run([sevenzip, "a"] + opts + ["-p" + pw, archive, payload])
-      rc, out   = gen_run(["perl", sz2john, archive])
-      token     = _john_extract(out, r"\$7z\$[^:]*")
+    archive   = os.path.join(sdir, "%d_%s.7z" % (mode, label))
+    gen_run([sevenzip, "a"] + opts + ["-p" + pw, archive, payload])
+    rc, out   = gen_run(["perl", sz2john, archive])
+    token     = _john_extract(out, r"\$7z\$[^:]*")
 
     if token is None:
       gen_error(mode, "could not read a hash out of the generated %s archive" % label)
@@ -4745,7 +4774,7 @@ def gen_ssh(args, mode, tmp):
 
 
 ARCHIVE_GENERATORS = [
-  (PKZIP_GEN_MODES,    gen_pkzip),
+  (ZIP_GEN_MODES,      gen_zip_modes),
   (GPG_GEN_MODES,      gen_gpg),
   (RAR_GEN_MODES,      gen_rar),
   (SEVENZIP_GEN_MODES, gen_sevenzip),
@@ -4838,7 +4867,7 @@ def run_test_coverage():
 # (test.sh). The container families contribute their first mode (6211, 13711, 14511, 29511, 34100)
 # plus LUKS1 legacy 14600, all now handled by the container full-test above.
 MINIMAL_MODES = [0, 100, 110, 400, 500, 2600, 3000, 3200, 6211, 11600, 12500, 13711, 14200, 14511,
-                 14600, 14900, 15400, 15700, 20510, 22000, 29511, 33000, 33500, 34100]
+                 14600, 14900, 15400, 15700, 22000, 29511, 33000, 33500, 34100, 46410]
 
 
 def selftest_status(rc):
@@ -5979,7 +6008,7 @@ def edge_single(ctx, width, opts, outfile, vectors, tmp):
 
     word_compare = None
 
-    if ctx.mode == 20510:
+    if ctx.mode == 46410:
       # PKZIP master key reports a plaintext that is not the candidate; the candidate is the word
       # without its first 6 bytes (test_edge.sh).
       word_compare = word
@@ -5988,7 +6017,7 @@ def edge_single(ctx, width, opts, outfile, vectors, tmp):
     if ctx.hexify_plain:
       word_compare = word.hex().encode("ascii")
 
-    if ctx.mode == 20510 and word_len <= 6 and len(word) == 0 and ctx.attack in (3, 6, 7, 12):
+    if ctx.mode == 46410 and word_len <= 6 and len(word) == 0 and ctx.attack in (3, 6, 7, 12):
       continue
 
     # A -a 4 grammar cannot write an empty word or one holding a tab (test_edge.sh
@@ -6183,7 +6212,7 @@ def edge_multi_group(ctx, width, opts, outfile, vectors, tmp):
 
   cnt_max = hh["cnt_max"]
 
-  if mode == 20510 or ctx.binary:
+  if mode == 46410 or ctx.binary:
     cnt_max = 1
 
   # A mode that loads at most one hash has no multi run; nor does -a 9 on a mode where every hash is
@@ -6222,7 +6251,7 @@ def edge_multi_group(ctx, width, opts, outfile, vectors, tmp):
 
     word_compare = None
 
-    if mode == 20510:
+    if mode == 46410:
       word_compare = word
       word         = word[6:]
 
@@ -6249,7 +6278,7 @@ def edge_multi_group(ctx, width, opts, outfile, vectors, tmp):
   if hash_cnt <= 1:
     return 0, 0, False
 
-  use_compare = ctx.hexify_plain or mode == 20510
+  use_compare = ctx.hexify_plain or mode == 46410
 
   hash_in = os.path.join(tmp, "edge_m_%d_%s_%d_%d.hashes" % (mode, ctx.ktype, attack, width))
 
@@ -7383,7 +7412,7 @@ def main():
 
       mode_targets = targets
 
-      if mode == 20510:
+      if mode == 46410:
         if targets == ["multi"]:
           continue
 

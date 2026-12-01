@@ -225,7 +225,10 @@ DECLSPEC void zlib_memset (PRIVATE_AS u8 *s, const u8 c, int len)
 // does that and also moves the input to global memory, since the PKZIP modes decrypt it as they
 // read it. INFLATE_SMALL_DICT is the same saving for a kernel whose input is already private and
 // needs no decryption.
-#ifdef CRC32_IN_INFLATE
+// INFLATE_INPUT_FILTER names a function of the kernel that every input byte goes through, for a
+// stream that has to be decrypted with something other than the PKZIP cipher. The input is in
+// global memory then as well, and mz_stream.opaque is free to carry the state of that function.
+#if defined CRC32_IN_INFLATE || defined INFLATE_INPUT_FILTER
 #define M_DICT_SIZE 1
 #define MAYBE_GLOBAL GLOBAL_AS
 #else
@@ -544,9 +547,15 @@ DECLSPEC int mz_inflateEnd (mz_streamp pStream);
 DECLSPEC int mz_inflateInit2 (mz_streamp pStream, int window_bits, PRIVATE_AS inflate_state *);
 
 // hashcat-patched/hashcat-specific:
+#ifdef INFLATE_INPUT_FILTER
+DECLSPEC mz_uint8 INFLATE_INPUT_FILTER (const mz_uint8 c, mz_streamp pStream);
+#endif
+
 DECLSPEC mz_uint8 pIn_xor_byte (const mz_uint8 c, mz_streamp pStream)
 {
-  #ifdef CRC32_IN_INFLATE
+  #if defined INFLATE_INPUT_FILTER
+  return INFLATE_INPUT_FILTER (c, pStream);
+  #elif defined CRC32_IN_INFLATE
   mz_uint8 r = c;
 
   u32 key3;
@@ -668,8 +677,8 @@ DECLSPEC tinfl_status tinfl_exit (PRIVATE_AS tinfl_decompressor *r, tinfl_status
 // simply too small: raising the limit 16x only makes the recursion 16x deeper, from 14,119 frames
 // at 8 MB to 226,668 at 128 MB. Measured on PoCL 5.0 with LLVM 16.
 //
-// Keeping this one function out of line is enough for all three to build and crack again. 17210 and
-// 17230 never touch inflate and were never affected, and 21800 inflates from a slow hash's _comp
+// Keeping this one function out of line is enough for all three to build and crack again. The former modes 17210 and
+// 17230 never touched inflate and were never affected, and 21800 inflates from a slow hash's _comp
 // kernel, which is small to begin with.
 
 DECLSPEC HC_NOINLINE_ALWAYS tinfl_status tinfl_decompress (PRIVATE_AS tinfl_decompressor *r, MAYBE_GLOBAL const mz_uint8 *pIn_buf_next, PRIVATE_AS size_t *pIn_buf_size, PRIVATE_AS mz_uint8 *pOut_buf_start, PRIVATE_AS mz_uint8 *pOut_buf_next, PRIVATE_AS size_t *pOut_buf_size, const mz_uint32 decomp_flags, mz_streamp pStream)
@@ -695,7 +704,7 @@ DECLSPEC HC_NOINLINE_ALWAYS tinfl_status tinfl_decompress (PRIVATE_AS tinfl_deco
     // hashcat-patched: dist_from_out_buf_start is also the whole output so far until the buffer wraps
     // once, and that is what tells a back reference reaching behind the start of the stream from a
     // legitimate one. A wrong password builds the first kind, and not dropping the candidate on it
-    // costs 17.7 percent of 17200. wrapped starts set for a caller that neither wraps nor owns the
+    // cost 17.7 percent of the former mode 17200. wrapped starts set for a caller that neither wraps nor owns the
     // whole output, because for that one the offset was never the total and the test below never
     // applied.
 
@@ -706,8 +715,8 @@ DECLSPEC HC_NOINLINE_ALWAYS tinfl_status tinfl_decompress (PRIVATE_AS tinfl_deco
     // hashcat-patched: the test runs on the low 32 bits, which hold every window size a caller here
     // passes. On 64 bits LLVM folds it into a 64-bit popcount, and Intel's GPU compiler emits no
     // instruction for that popcount on a device without 64-bit integer support. On an Arc A770 the
-    // test then read a stale register and rejected a valid window, and 17200, 17220 and 21800 could
-    // not crack there.
+    // test then read a stale register and rejected a valid window, and the former modes 17200 and 17220 and mode 21800
+    // could not crack there.
 
     const mz_uint32 out_buf_size_lo = (mz_uint32) (out_buf_size_mask + 1);
 

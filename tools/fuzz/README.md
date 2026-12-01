@@ -66,6 +66,10 @@ every mode is the `ST_HASH` in its module. The dictionaries hold the rule comman
 signatures, separators and field shapes the formats are built out of, so the fuzzer does not spend
 executions rediscovering which bytes are syntax.
 
+A mode that also reads the lines of the modes it took over, as 46100 to 46410 read those of zip2john
+and of the former ZIP modes, has a parser for them that its `ST_HASH` does not reach. `LEGACY_SEEDS`
+in `seeds.sh` holds one line of each such form, and they go into the corpus beside the example hash.
+
 #### One parser target per mode ####
 
 Every `src/modules/module_XXXXX.c` defines `module_init`, `module_hash_decode` and the rest of the
@@ -75,12 +79,12 @@ links its own module statically and takes the mode from `-DFUZZ_HASH_MODE`, whic
 what a per mode format deserves: an input that reaches deep into the pkzip parser says nothing
 about sha256crypt.
 
-`FUZZ_MODES` in `build.sh` holds the list, four to begin with rather than all 600: 17225 and 22000
-have both needed a memory safety fix in their parsers, 40056 is the mode whose overflow the
+`FUZZ_MODES` in `build.sh` holds the list, four to begin with rather than all 600: 22000
+has needed a memory safety fix in its parser, 46100 reads the PKZIP lines whose parser needed one, 40056 is the mode whose overflow the
 structural harness in `tools/asan/` only reached by accident, and 7400 carries a rounds field. Add
 a mode by putting it in that list. ci_matrix.py reads the same list, so nothing else needs changing.
 
-    FUZZ_MODES="07400 13600" tools/fuzz/build.sh
+    FUZZ_MODES="07400 46200" tools/fuzz/build.sh
 
 Every mode at once is the same variable, filled from the tree:
 

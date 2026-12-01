@@ -140,7 +140,7 @@ install_pyenv ()
 # The -g tools with no package. Everything below is optional: without one, -g records a skip that
 # names it and carries on, for that format only.
 
-# John the Ripper jumbo, for zip2john, gpg2john, rar2john, 7z2john.pl, pdf2john.pl and
+# John the Ripper jumbo, for gpg2john, rar2john, 7z2john.pl, pdf2john.pl and
 # ssh2john.py. Note that apt install john is core John, which ships none of them. test.py looks on PATH and then at ${HOME}/john/run.
 
 install_john ()
