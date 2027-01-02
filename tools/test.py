@@ -25,6 +25,7 @@ import json
 import os
 import platform
 import queue
+import random
 import re
 import shlex
 import shutil
@@ -3362,10 +3363,12 @@ def container_mask_from_password(pw, where):
   return pw
 
 
-def build_container_extra(mode, attack, vpass, tmp):
+def build_container_extra(mode, attack, vpass, tmp, wrong=False):
   # test.sh build_container_cmd (test.sh), the branches the self-test path reaches. It returns
   # the argv that follows the hash for run_hashcat: a wordlist for -a 0, two dicts for -a 1, a mask
   # for -a 3, dict then mask for -a 6, mask then dict for -a 7. None for an attack it does not build.
+  # With wrong set the wordlist of -a 0 starts with 32 words of the same length that are not the
+  # password.
 
   dict1 = os.path.join(tmp, "%d_cont_dict1" % mode)
   dict2 = os.path.join(tmp, "%d_cont_dict2" % mode)
@@ -3374,6 +3377,9 @@ def build_container_extra(mode, attack, vpass, tmp):
 
   if attack == 0:
     with open(dict1, "wb") as fh:
+      if wrong:
+        fh.write(b"".join(b"%0*d\n" % (plen, number) for number in range(32)))
+
       fh.write(vpass + b"\n")
 
     return [dict1]
@@ -3473,12 +3479,13 @@ def container_report(args, mode, attack, width, label, e):
 
 
 def container_crack(args, opts, mode, attack, hash_file, width, label, extra, crack_mode=None,
-                    report_attack=None, expect=None):
+                    report_attack=None, expect=None, exhaust=False):
   # One container crack: run hashcat with the given trailing argv (a wordlist/mask), then print the
   # test.sh-style line. Pass/fail is the exit code alone, unless expect lists the lines the run has
-  # to write back. crack_mode lets the CL family crack under the generic -m 14500 while the line
-  # still reports the mode selected; report_attack lets VeraCrypt print "Attack 0" while running -a 3,
-  # the cosmetic label test.sh happens to use (test.sh).
+  # to write back, each with the password in hex. With exhaust the hash is one that no candidate
+  # opens, and the run passes when it ends exhausted. crack_mode lets the CL family crack under the
+  # generic -m 14500 while the line still reports the mode selected. report_attack lets VeraCrypt
+  # print "Attack 0" while running -a 3, the cosmetic label test.sh happens to use (test.sh).
   if extra is None:
     report_skip(args, mode, "single", width, "no supported test inputs for %s" % label, attack)
 
@@ -3494,13 +3501,17 @@ def container_crack(args, opts, mode, attack, hash_file, width, label, extra, cr
     if os.path.exists(outfile):
       os.remove(outfile)
 
-    run_opts += ["--outfile", outfile, "--outfile-format", "1"]
+    run_opts += ["--outfile", outfile, "--outfile-format", "1,3"]
 
   rc, _ = run_hashcat(run_opts, crack_mode or mode, hash_file, None, attack=attack,
                       extra=list(extra), generated_hash=False)
   log_result(rc)
 
   e = selftest_status(rc)
+
+  if exhaust:
+    # 1 is the exit code of a run that tried every candidate and cracked nothing
+    e = selftest_status(0 if rc == 1 else (1 if rc == 0 else rc))
 
   if (expect is not None) and (rc == 0):
     found = []
@@ -3840,12 +3851,13 @@ RAR_LINE_VERSION = {46500: 15, 46600: 20, 46700: 30, 46800: 50}
 GPG_GEN_MODES      = {17010, 17020, 17030, 17040, 17050}
 PKZIP_GEN_MODES    = {17200, 17210, 17220, 17225, 17230}
 RAR_GEN_MODES      = set(RAR_LINE_VERSION)
-SEVENZIP_GEN_MODES = {11600, 13600}
+SEVENZIP_GEN_MODES = {11600}
+WINZIP_GEN_MODES   = {13600}
 PDF_GEN_MODES      = {10400, 10500, 10700}
 SSH_GEN_MODES      = {22931}
 
 ARCHIVE_GEN_MODES = (GPG_GEN_MODES | PKZIP_GEN_MODES | RAR_GEN_MODES | SEVENZIP_GEN_MODES
-                     | PDF_GEN_MODES | SSH_GEN_MODES)
+                     | WINZIP_GEN_MODES | PDF_GEN_MODES | SSH_GEN_MODES)
 
 # The container families -g can build. 14600 (legacy LUKS) and the CryptoLoop modes have no generator.
 CONTAINER_GEN_MODES = ({34100} | set(LUKS1_HASH_CIPHER) | TC_MODES | VC_MODES)
@@ -4001,20 +4013,28 @@ def archive_attacks(args, fast):
   return [a] if a in (0, 1, 3, 6, 7) else []
 
 
-def archive_crack(args, mode, hash_file, label, tmp, fast, expect=None):
+def archive_crack(args, mode, hash_file, label, tmp, fast, expect=None, password=None, exhaust=False):
   # Crack a generated archive/key over the requested attacks and vector widths, the test.sh-style line
   # per run (build_container_cmd + container_run_and_report). The password is the one it was built
-  # with, in CONTAINER_PASSWORD. expect is passed on to container_crack.
+  # with, CONTAINER_PASSWORD unless another is given. expect lists the hashes that have to crack with
+  # it, and with nothing else. With exhaust the hash was changed so that the password no longer opens
+  # it, and the run has to end without a crack.
+  if password is None:
+    password = CONTAINER_PASSWORD
+
+  if expect is not None:
+    expect = ["%s:%s" % (token, password.hex()) for token in expect]
+
   opts = base_opts(args)
 
   for attack in archive_attacks(args, fast):
-    extra = build_container_extra(mode, attack, CONTAINER_PASSWORD, tmp)
+    extra = build_container_extra(mode, attack, password, tmp, wrong=(expect is not None) or exhaust)
 
     if extra is None:
       continue
 
     for width in widths_for(args.vector):
-      container_crack(args, opts, mode, attack, hash_file, width, label, extra, expect=expect)
+      container_crack(args, opts, mode, attack, hash_file, width, label, extra, expect=expect, exhaust=exhaust)
 
 
 # ---- container generators (test.sh veracrypt_generate/truecrypt_generate/luks*_generate) ----
@@ -4807,19 +4827,185 @@ def gen_rar_modes(args, mode, tmp):
 
 
 def gen_sevenzip(args, mode, tmp):
-  # 11600 from a 7-Zip archive (7z2john.pl), 13600 WinZip AES from a zip (zip2john). 11600 is built
-  # four ways because the mode decrypts and decompresses a block and checks a CRC, so the codec is
-  # part of what is under test.
+  # Real 7z archives. What the mode does with a candidate depends on how the folder was written, so it
+  # is built several ways: stored, with every packer 7-Zip has and with two in a row, with an
+  # encrypted header that is stored and one that is packed, which 7-Zip does when it names more than
+  # one file, with a folder for each file, split into volumes, and with BCJ2, which splits a
+  # program into four streams that are each encrypted. The solid ones have a small file in front of a
+  # large one, so the CRC32 covers the small file and the hash holds only the start of the data.
+  # Zstandard is not one of 7-Zip's own packers, so that takes a 7-Zip ZS. The hash is read back with
+  # tools/7z2hashcat.py, and for two more archives with 7z2john.pl when that is there.
   sevenzip = _tool("SEVENZIP_BIN", "7z")
-  sz2john  = _tool("SEVENZIP2JOHN", "7z2john.pl")
-  zip2john = _tool("ZIP2JOHN", "zip2john")
+  zs       = os.environ.get("SEVENZIP_ZS_BIN")
+
+  if zs and not _have(zs):
+    gen_note(mode, "Zstandard not covered, SEVENZIP_ZS_BIN names no program: %s" % zs)
+
+    zs = None
 
   if not shutil.which(sevenzip):
-    gen_skip(mode, "7z not found (apt install p7zip-full, or set SEVENZIP_BIN=/path/to/7z)")
+    gen_skip(mode, "7z not found (apt install 7zip, or set SEVENZIP_BIN=/path/to/7z)")
     return
+
+  sz2hashcat = os.path.join(TDIR, "7z2hashcat.py")
 
   pw   = CONTAINER_PASSWORD.decode("utf-8")
   sdir = os.path.join(tmp, "7z_%d" % mode)
+  os.makedirs(sdir, exist_ok=True)
+
+  text = os.path.join(sdir, "text.txt")
+  byte = os.path.join(sdir, "a_byte.bin")
+  tiny = os.path.join(sdir, "a_tiny.bin")
+  prog = os.path.join(sdir, "prog.bin")
+  rand = os.path.join(sdir, "random.bin")
+
+  with open(text, "wb") as fh:
+    fh.write(b"pattern the quick brown fox jumps over the lazy dog " * 160)
+
+  # A CRC32 of one byte says little, so 7z2hashcat.py joins it with the one of the file behind it.
+
+  with open(byte, "wb") as fh:
+    fh.write(b"1")
+
+  with open(tiny, "wb") as fh:
+    fh.write(b"twenty-eight bytes of text.\n\n")
+
+  # BZip2 packs up to 900,000 bytes at once, so it takes more than that for its data to be cut.
+
+  with open(rand, "wb") as fh:
+    fh.write(random.Random(mode).getrandbits(8 * 2000000).to_bytes(2000000, "little"))
+
+  # Any program does for a branch converter. The shell is small, so its four BCJ2 streams fit a line.
+
+  shutil.copyfile(os.path.realpath(shutil.which("sh") or sys.executable), prog)
+
+  # label, password, archiver, options, files, hash lines. -mf=off keeps 7-Zip from adding a filter.
+
+  variants = [("stored", pw, sevenzip, ["-m0=Copy"], [text], 1)]
+
+  for packer in ("LZMA", "LZMA2", "PPMd", "BZip2", "Deflate", "Deflate64"):
+    opts = ["-m0=" + packer, "-mf=off"]
+
+    variants.append((packer.lower(), pw, sevenzip, opts, [text], 1))
+    variants.append((packer.lower() + "-solid", pw, sevenzip, opts, [tiny, rand], 1))
+
+  variants += [
+    ("one-byte",    pw, sevenzip, ["-m0=LZMA2", "-mf=off"],              [byte, tiny, rand], 1),
+    ("two-packers", pw, sevenzip, ["-m0=BZip2", "-m1=LZMA2", "-mf=off"], [tiny, rand],       1),
+    ("header",      pw, sevenzip, ["-mhe=on"],                           [text],             1),
+    ("header-lzma", pw, sevenzip, ["-mhe=on"],                           [tiny, text],       1),
+    ("non-solid",   pw, sevenzip, ["-ms=off"],                           [tiny, text],       2),
+    ("split",       pw, sevenzip, ["-m0=Copy", "-v1k"],                  [text],             1),
+    ("bcj-lzma2",   pw, sevenzip, ["-m0=BCJ", "-m1=LZMA2"],              [prog],             1),
+    ("bcj2-lzma2",  pw, sevenzip, ["-m0=BCJ2", "-m1=LZMA2"],             [prog],             1),
+    ("bcj2-solid",  pw, sevenzip, ["-m0=BCJ2", "-m1=LZMA2"],             [tiny, prog],       1),
+    ("arm64-lzma2", pw, sevenzip, ["-m0=ARM64", "-m1=LZMA2"],            [prog],             1),
+  ]
+
+  # The optimized kernel makes UTF-16 of a password one byte at a time, which is right for ASCII only.
+
+  if args.pure:
+    variants.append(("non-ascii-password", "p\u00e4ssw\u00f6rd \u20ac", sevenzip, [], [text], 1))
+
+  if zs:
+    variants.append(("zstandard", pw, zs, ["-m0=zstd"], [text], 1))
+  else:
+    gen_note(mode, "Zstandard not covered, 7-Zip does not write it (set SEVENZIP_ZS_BIN to the 7z of 7-Zip ZS)")
+
+  for label, password, tool, opts, files, lines in variants:
+    archive = os.path.join(sdir, "%d_%s.7z" % (mode, label))
+    first   = archive + ".001" if label == "split" else archive
+
+    # 7-Zip adds to an archive that is already there, and refuses to when it is encrypted
+
+    for old in glob.glob(glob.escape(archive) + "*"):
+      os.remove(old)
+
+    _, out = gen_run([tool, "a"] + opts + ["-p" + password, archive] + files)
+
+    if not os.path.exists(first) or os.path.getsize(first) == 0:
+      if label == "arm64-lzma2":
+        gen_note(mode, "ARM64 not covered, this 7-Zip does not write it (23.00 and later do)")
+        continue
+
+      said = out.decode("utf-8", "replace").strip().splitlines()
+
+      gen_error(mode, "%s failed to create %s: %s" % (tool, archive, said[-1] if said else "no output"))
+      continue
+
+    _, out  = gen_run([sys.executable, sz2hashcat, "--all-hashes", "--quiet", first])
+    tokens  = re.findall(r"^\$7z\$\*\S+\$/7z\$$", out.decode("utf-8", "replace"), re.MULTILINE)
+
+    if len(tokens) != lines:
+      gen_error(mode, "7z2hashcat.py wrote %d hash lines instead of %d for %s" % (len(tokens), lines, first))
+      continue
+
+    hash_file = os.path.join(sdir, "%d_%s.hash" % (mode, label))
+    write_hash(hash_file, "\n".join(tokens))
+    archive_crack(args, mode, hash_file, "7z-container %s" % label, tmp, fast=False, expect=tokens,
+                  password=password.encode("utf-8"))
+
+    if label == "lzma2":
+      # The same line with one bit of its CRC-32 changed. The stream still unpacks with the password,
+      # so only the comparison of the CRC-32 keeps it from being reported.
+
+      fields    = tokens[0].split("*")
+      fields[3] = "%08x" % (int(fields[3], 16) ^ 1)
+
+      hash_file = os.path.join(sdir, "%d_wrong-crc.hash" % mode)
+      write_hash(hash_file, "*".join(fields))
+      archive_crack(args, mode, hash_file, "7z-container wrong-crc", tmp, fast=False,
+                    password=password.encode("utf-8"), exhaust=True)
+
+  # The older line, which the mode has to keep reading and write back as it came. 7z2john.pl writes it,
+  # and cuts the data of the solid archive to what the small file in front takes.
+
+  sz2john = _tool("SEVENZIP2JOHN", "7z2john.pl")
+
+  if not _have(sz2john):
+    gen_note(mode, "the older line is not covered, 7z2john.pl not found (set SEVENZIP2JOHN=/path/to/7z2john.pl)")
+    return
+
+  if subprocess.run(["perl", "-MCompress::Raw::Lzma", "-e", "1"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+    gen_note(mode, "the older line is not covered, 7z2john.pl needs Compress::Raw::Lzma (apt install libcompress-raw-lzma-perl)")
+    return
+
+  for label, files in (("old-line", [text]), ("old-line-solid", [tiny, rand])):
+    archive = os.path.join(sdir, "%d_%s.7z" % (mode, label))
+
+    if os.path.exists(archive):
+      os.remove(archive)
+
+    gen_run([sevenzip, "a", "-m0=LZMA2", "-mf=off", "-p" + pw, archive] + files)
+
+    _, out = gen_run(["perl", sz2john, archive])
+    token  = _john_extract(out, r"\$7z\$[^:]*")
+
+    if token is None:
+      gen_error(mode, "7z2john.pl wrote no hash line for %s" % archive)
+      continue
+
+    hash_file = os.path.join(sdir, "%d_%s.hash" % (mode, label))
+    write_hash(hash_file, token)
+    archive_crack(args, mode, hash_file, "7z-container %s" % label, tmp, fast=False, expect=[token])
+
+
+def gen_winzip(args, mode, tmp):
+  # WinZip AES from a zip that 7z writes, hash read with zip2john.
+  sevenzip = _tool("SEVENZIP_BIN", "7z")
+  zip2john = _tool("ZIP2JOHN", "zip2john")
+
+  if not shutil.which(sevenzip):
+    gen_skip(mode, "7z not found (apt install 7zip, or set SEVENZIP_BIN=/path/to/7z)")
+    return
+
+  if not _have(zip2john):
+    gen_skip(mode, "zip2john not found (set ZIP2JOHN=/path/to/zip2john)")
+    return
+
+  pw   = CONTAINER_PASSWORD.decode("utf-8")
+  sdir = os.path.join(tmp, "winzip_%d" % mode)
   os.makedirs(sdir, exist_ok=True)
 
   payload = os.path.join(sdir, "payload.txt")
@@ -4827,39 +5013,11 @@ def gen_sevenzip(args, mode, tmp):
   with open(payload, "wb") as fh:
     fh.write(b"pattern the quick brown fox jumps over the lazy dog " * 160)
 
-  if mode == 11600:
-    if not _have(sz2john):
-      gen_skip(mode, "7z2john.pl not found (set SEVENZIP2JOHN=/path/to/7z2john.pl)")
-      return
-
-    if subprocess.run(["perl", "-MCompress::Raw::Lzma", "-e", "1"],
-                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
-      gen_skip(mode, "7z2john.pl needs Compress::Raw::Lzma (apt install libcompress-raw-lzma-perl)")
-      return
-
-    variants = [("lzma2-header-encrypted", ["-mhe=on"]), ("lzma2-header-plain", ["-mhe=off"]),
-                ("stored", ["-mhe=on", "-m0=Copy"]), ("bzip2", ["-mhe=on", "-m0=BZip2"])]
-  elif mode == 13600:
-    if not _have(zip2john):
-      gen_skip(mode, "zip2john not found (set ZIP2JOHN=/path/to/zip2john)")
-      return
-
-    variants = [("aes128", ["-mem=AES128"]), ("aes256", ["-mem=AES256"])]
-  else:
-    gen_skip(mode, "unsupported 7z mode for -g")
-    return
-
-  for label, opts in variants:
-    if mode == 13600:
-      archive   = os.path.join(sdir, "%d_%s.zip" % (mode, label))
-      gen_run([sevenzip, "a", "-tzip"] + opts + ["-p" + pw, archive, payload])
-      rc, out   = gen_run([zip2john, archive])
-      token     = _john_extract(out, r"\$zip2\$[^:]*")
-    else:
-      archive   = os.path.join(sdir, "%d_%s.7z" % (mode, label))
-      gen_run([sevenzip, "a"] + opts + ["-p" + pw, archive, payload])
-      rc, out   = gen_run(["perl", sz2john, archive])
-      token     = _john_extract(out, r"\$7z\$[^:]*")
+  for label, opts in [("aes128", ["-mem=AES128"]), ("aes256", ["-mem=AES256"])]:
+    archive = os.path.join(sdir, "%d_%s.zip" % (mode, label))
+    gen_run([sevenzip, "a", "-tzip"] + opts + ["-p" + pw, archive, payload])
+    _, out = gen_run([zip2john, archive])
+    token  = _john_extract(out, r"\$zip2\$[^:]*")
 
     if token is None:
       gen_error(mode, "could not read a hash out of the generated %s archive" % label)
@@ -4867,7 +5025,7 @@ def gen_sevenzip(args, mode, tmp):
 
     hash_file = os.path.join(sdir, "%d_%s.hash" % (mode, label))
     write_hash(hash_file, token)
-    archive_crack(args, mode, hash_file, "7z-container %s" % label, tmp, fast=False)
+    archive_crack(args, mode, hash_file, "zip-container %s" % label, tmp, fast=False)
 
 
 def gen_pdf(args, mode, tmp):
@@ -4977,6 +5135,7 @@ ARCHIVE_GENERATORS = [
   (GPG_GEN_MODES,      gen_gpg),
   (RAR_GEN_MODES,      gen_rar_modes),
   (SEVENZIP_GEN_MODES, gen_sevenzip),
+  (WINZIP_GEN_MODES,   gen_winzip),
   (PDF_GEN_MODES,      gen_pdf),
   (SSH_GEN_MODES,      gen_ssh),
 ]

@@ -1,9 +1,10 @@
 PPMd var.H, with the carryless range coder by Dmitry Subbotin
 ============================================================
 
-hashcat compiles in the PPMd var.H codec to decode the PPM coding path of a RAR3 stream. The files
-are in src/modules/rar3/ppmd7 and are byte identical to the 7-Zip source distribution they came from.
-src/modules/rar3/ppmd7/ORIGIN.txt records which release, with checksums.
+hashcat compiles in the PPMd var.H codec to decode the PPM coding path of a RAR3 stream and the PPMd
+streams of a 7z archive. The files are in src/modules/sevenzip and are byte identical to the 7-Zip
+source distribution they came from. src/modules/sevenzip/ORIGIN.txt records which release, with
+checksums.
 
 Every file states its own authorship and licence in its first lines, and those lines are untouched.
 The chain, as written at the top of Ppmd7aDec.c:

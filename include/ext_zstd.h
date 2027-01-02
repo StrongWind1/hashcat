@@ -44,6 +44,24 @@ typedef struct hc_zstd_outbuf
 
 #define HC_ZSTD_MAGIC 0xfd2fb528
 
+// The largest window a frame may ask for, as a power of 2. The library stops at 27 unless it is told
+// otherwise, and 31 is the most it takes, 30 where a pointer has 32 bits.
+
+#define HC_ZSTD_D_WINDOW_LOG_MAX 100
+#define HC_ZSTD_WINDOW_LOG_MAX   ((sizeof (size_t) == 8) ? 31 : 30)
+
+// The error codes that are not the fault of the data, from zstd_errors.h.
+
+#define HC_ZSTD_ERROR_WINDOW_TOO_LARGE  16
+#define HC_ZSTD_ERROR_MEMORY_ALLOCATION 64
+
+// What hc_zstd_decompress () has to say about a stream.
+
+#define HC_ZSTD_DONE      0
+#define HC_ZSTD_BAD       1
+#define HC_ZSTD_NO_MEMORY 2
+#define HC_ZSTD_NO_WINDOW 3
+
 typedef struct hc_zstd_lib
 {
   hc_zstd_dstream_t (*ZSTD_createDStream)    (void);
@@ -52,6 +70,11 @@ typedef struct hc_zstd_lib
   size_t            (*ZSTD_decompressStream) (hc_zstd_dstream_t zds, hc_zstd_outbuf *output, hc_zstd_inbuf *input);
   unsigned int      (*ZSTD_isError)          (size_t code);
   const char       *(*ZSTD_getErrorName)     (size_t code);
+
+  // the first is in the library since 1.4.0, both are NULL where they are missing
+
+  size_t            (*ZSTD_DCtx_setParameter) (hc_zstd_dstream_t zds, int param, int value);
+  int               (*ZSTD_getErrorCode)      (size_t code);
 
   hc_dynlib_t lib;
 
@@ -65,14 +88,16 @@ const char          *hc_zstd_error (void);
 const char          *hc_zstd_hint  (void);
 
 // A plugin calls these instead of libzstd, so libzstd's own interface stays in the core. A 7-Zip
-// archive holds one zstd frame when its coder is 0x04f71101.
+// archive holds zstd frames when its coder is 0x04f71101.
 //
-// The stream decoder stops at the end of the frame, so bytes after the frame (AES-CBC padding on
-// a 7-Zip hash) are left unread and are not an error. A missing library is a false return, the
-// same as a decode failure, so a plugin that needs zstd should refuse the hash at parse time when
-// hc_zstd_available () is false rather than discovering it later on every candidate.
+// hc_zstd_decompress () returns HC_ZSTD_DONE once out_len bytes are out, frame after frame, skippable
+// frames included, and it stops there, so bytes after them are left unread and are not an error. A
+// stream that ends before out_len bytes is HC_ZSTD_BAD. So is a missing library, the same as a decode
+// failure, so a plugin that needs zstd should refuse the hash at parse time when
+// hc_zstd_available () is false rather than discovering it later on every candidate. With
+// HC_ZSTD_NO_MEMORY and HC_ZSTD_NO_WINDOW nothing is known about the stream.
 
 HC_PLUGIN_API bool hc_zstd_available  (void);
-HC_PLUGIN_API bool hc_zstd_decompress (const unsigned char *in, const size_t in_len, unsigned char *out, const size_t out_len);
+HC_PLUGIN_API int  hc_zstd_decompress (const unsigned char *in, const size_t in_len, unsigned char *out, const size_t out_len);
 
 #endif // HC_EXT_ZSTD_H

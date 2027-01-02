@@ -5,12 +5,12 @@
 
 // hashcat's own RAR3 decoder, for -m 23800. Given a decrypted packed stream it answers what the CRC32
 // of the plaintext is and whether the unpack reached the expected length. Every constant here was
-// measured against the rar utility as a black box. The PPMd codec is not hashcat's, see ppmd7/ORIGIN.txt.
+// measured against the rar utility as a black box. The PPMd codec is not hashcat's, see sevenzip/ORIGIN.txt.
 
 #include "rar3/rar3_status.h"
 
-#include "rar3/ppmd7/Ppmd7.c"
-#include "rar3/ppmd7/Ppmd7aDec.c"
+#include "sevenzip/Ppmd7.c"
+#include "sevenzip/Ppmd7aDec.c"
 
 #define RAR3_PACK_MAX   327680
 #define RAR3_UNPACK_MAX 655360

@@ -300,7 +300,7 @@ static bool rar30_lines_scan (const user_options_extra_t *user_options_extra, ra
 
 static u64 rar30_room_step (const u64 bytes)
 {
-  u64 room = RAR_ROOM_MIN;
+  u64 room = ARCHIVE_ROOM_MIN;
 
   while ((room < bytes) && (room < 262144)) room *= 2;
 
@@ -309,11 +309,11 @@ static u64 rar30_room_step (const u64 bytes)
   return room;
 }
 
-// The step below a room, never below RAR_ROOM_MIN.
+// The step below a room, never below ARCHIVE_ROOM_MIN.
 
 static u64 rar30_room_down (const u64 room)
 {
-  u64 down = RAR_ROOM_MIN;
+  u64 down = ARCHIVE_ROOM_MIN;
 
   while ((down * 2) < room) down *= 2;
 
@@ -331,7 +331,7 @@ static u64 rar30_kernel_room (const rar30_scan_t *scan)
 
   u64 room = rar30_room_step (scan->stored_max);
 
-  while ((room > RAR_ROOM_MIN) && ((scan->lines * (sizeof (rar30_t) + room)) > RAR30_KERNEL_BUDGET)) room = rar30_room_down (room);
+  while ((room > ARCHIVE_ROOM_MIN) && ((scan->lines * (sizeof (rar30_t) + room)) > RAR30_KERNEL_BUDGET)) room = rar30_room_down (room);
 
   if ((scan->lines * (sizeof (rar30_t) + room)) > RAR30_KERNEL_BUDGET) return 0;
 
@@ -473,7 +473,7 @@ typedef struct rar30_hook_salt
 
 typedef struct rar30_work
 {
-  rar_work_t work;
+  archive_work_t work;
 
   // The decoder state, tried once like the entry buffer. A candidate that never reaches it still
   // runs.
@@ -515,7 +515,7 @@ static u64 module_hook_salt_size (MAYBE_UNUSED const hashconfig_t *hashconfig, M
 {
   // Without a hash to go by nothing was looked at, and the room is the whole of it.
 
-  if (user_options_extra->hc_hash == NULL) return (u64) sizeof (rar30_hook_salt_t) + rar_data_room (user_options_extra, RAR30_DATA_MAX);
+  if (user_options_extra->hc_hash == NULL) return (u64) sizeof (rar30_hook_salt_t) + archive_data_room (user_options_extra, RAR30_DATA_MAX);
 
   // The lines of a run without the hook stage were looked at, and the kernel verifies all of them. So
   // a hash of such a run has no room for an entry, and that is what makes the parser refuse a type 1
@@ -537,12 +537,12 @@ static u64 module_hook_salt_size (MAYBE_UNUSED const hashconfig_t *hashconfig, M
 
   u64 host_room = (host_bytes + 15) & ~15ull;
 
-  host_room = MAX (host_room, RAR_ROOM_MIN);
+  host_room = MAX (host_room, ARCHIVE_ROOM_MIN);
   host_room = MIN (host_room, RAR30_DATA_MAX);
 
-  // Half of the free memory for the hook salts, as rar_data_room () has it.
+  // Half of the free memory for the hook salts, as archive_data_room () has it.
 
-  host_room = rar_room_cap (host_room, scan.lines, 2);
+  host_room = archive_room_cap (host_room, scan.lines, 2);
 
   const u64 hook_salt_size = (u64) sizeof (rar30_hook_salt_t) + host_room;
 
@@ -687,14 +687,14 @@ static bool module_hook_extra_param_term (MAYBE_UNUSED hashcat_ctx_t *hashcat_ct
   {
     rar30_work_t *work = &extra->work[d];
 
-    rar_work_term (&work->work);
+    archive_work_term (&work->work);
 
     rar30_buffers_free (&work->buffers);
 
     work->buffers_tried = false;
   }
 
-  rar_work_report (hashcat_ctx, user_options, "RAR 3.0");
+  archive_work_report (hashcat_ctx, user_options, "RAR 3.0");
 
   return true;
 }
@@ -729,7 +729,7 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
 
   rar30_work_t *extra = &shared->work[device_param->device_id];
 
-  u8 *stream = rar_work_plain (&extra->work, RAR30_DATA_MAX + 16);
+  u8 *stream = archive_work_plain (&extra->work, RAR30_DATA_MAX + 16);
 
   if (stream == NULL) return;
 
@@ -743,9 +743,9 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
   key[2] = byte_swap_32 (hook_item->ukey[2]);
   key[3] = byte_swap_32 (hook_item->ukey[3]);
 
-  rar_aes_t aes;
+  archive_aes_t aes;
 
-  rar_aes_init (&aes, (const u8 *) key, 16);
+  archive_aes_init (&aes, (const u8 *) key, 16);
 
   u32 chain[4];
 
@@ -758,7 +758,7 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
   {
     if (rar30->unpack_size > data_len) return;
 
-    const u32 stored_crc32 = rar_cbc_crc32 (&aes, chain, rar30->data, data_len, rar30->unpack_size, stream);
+    const u32 stored_crc32 = archive_cbc_crc32 (&aes, chain, rar30->data, data_len, rar30->unpack_size, stream);
 
     if (stored_crc32 == rar30->crc32) hook_item->hook_success = 1;
 
@@ -767,7 +767,7 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
 
   // Compressed. The first block decides nearly every candidate before anything else is decrypted.
 
-  rar_cbc_decrypt (&aes, chain, rar30->data, stream, 16);
+  archive_cbc_decrypt (&aes, chain, rar30->data, stream, 16);
 
   if (rar30_first_block_ok (stream) == false) return;
 
@@ -1297,8 +1297,8 @@ void module_init (module_ctx_t *module_ctx)
   // The tables and what the processor has are shared by the hook threads, so they are set up here,
   // once, before any of those runs.
 
-  rar_crc32_init ();
-  rar_cpu_init ();
+  archive_crc32_init ();
+  archive_cpu_init ();
 
   module_ctx->module_benchmark_mask           = module_benchmark_mask;
   module_ctx->module_esalt_size               = module_esalt_size;

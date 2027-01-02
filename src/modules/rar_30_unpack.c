@@ -9,7 +9,7 @@
 // The LZ blocks, the filter records, the six standard filters and the window flush that runs them
 // are written from the format as https://github.com/bitplane/rar-research describes it
 // (RAR15_40_FORMAT_SPECIFICATION.md sections 18 to 20, RARVM_SPECIFICATION.md,
-// FILTER_TRANSFORMS.md). The PPM model is 7-Zip's Ppmd7, see rar3/ppmd7/ORIGIN.txt, and the head
+// FILTER_TRANSFORMS.md). The PPM model is 7-Zip's Ppmd7, see sevenzip/ORIGIN.txt, and the head
 // of a PPM block and the escape protocol around it are written here from what RAR's archives hold
 // (rar30_ppm_start, rar30_step_ppm).
 //
@@ -32,8 +32,8 @@ typedef struct rar30_ctx rar30_ctx_t;
 
 // The PPM model: PPMd var.H with Subbotin's range coder, as 7-Zip carries it, unchanged.
 
-#include "rar3/ppmd7/Ppmd7.c"
-#include "rar3/ppmd7/Ppmd7aDec.c"
+#include "sevenzip/Ppmd7.c"
+#include "sevenzip/Ppmd7aDec.c"
 
 // The alphabet sizes: literals and match codes, distances, low distance bits, repeat lengths, and
 // the code the tables themselves are written in.
@@ -735,7 +735,7 @@ static void rar30_flush (void *arg)
     // The output counts whole, past the unpacked size or not, and a file it takes past that size
     // is not complete.
 
-    ctx->crc = rar_crc32 (ctx->crc, out, out_size);
+    ctx->crc = archive_crc32 (ctx->crc, out, out_size);
 
     ctx->hashed += out_size;
 

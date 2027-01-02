@@ -304,7 +304,7 @@ static void rar50_sum_update (void *arg, const u8 *buf, const u64 len)
   }
   else
   {
-    sum->crc = rar_crc32 (sum->crc, buf, len);
+    sum->crc = archive_crc32 (sum->crc, buf, len);
   }
 }
 

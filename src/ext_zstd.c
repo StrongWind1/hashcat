@@ -25,17 +25,19 @@ static const char *const ZSTD_SONAMES[] =
   #endif
 };
 
-// Every name here has been in the library since the streaming interface was declared stable in
-// 1.0, so there is no version floor worth naming beyond that.
+// Every name that is required here has been in the library since the streaming interface was
+// declared stable in 1.0, so there is no version floor worth naming beyond that.
 
 static const hc_dynlib_sym_t ZSTD_SYMS[] =
 {
-  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_createDStream,    true),
-  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_freeDStream,      true),
-  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_initDStream,      true),
-  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_decompressStream, true),
-  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_isError,          true),
-  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_getErrorName,     true),
+  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_createDStream,     true),
+  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_freeDStream,       true),
+  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_initDStream,       true),
+  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_decompressStream,  true),
+  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_isError,           true),
+  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_getErrorName,      true),
+  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_DCtx_setParameter, false),
+  HC_DYNLIB_SYM (hc_zstd_lib_t, ZSTD_getErrorCode,      false),
   HC_DYNLIB_SYM_LAST
 };
 
@@ -122,27 +124,32 @@ bool hc_zstd_available (void)
   return (hc_zstd () != NULL);
 }
 
-// A single zstd frame, decompressed with the streaming entry points the symbol table already
-// carries. Zero from ZSTD_decompressStream () is libzstd saying a frame ended exactly here and
-// nothing of it is still owed. Filling the output buffer without an error is also success, because
-// a 7-Zip hash may only CRC a prefix.
+// The first out_len bytes of the zstd frames in a buffer, decompressed with the streaming entry
+// points the symbol table already carries. Filling the output buffer is the only success, wherever in
+// a frame that happens, because a 7-Zip hash may only CRC a prefix. A stream the library did not get
+// the memory for, or whose window is too large for it, is told apart from one that is damaged.
 
-bool hc_zstd_decompress (const unsigned char *in, const size_t in_len, unsigned char *out, const size_t out_len)
+int hc_zstd_decompress (const unsigned char *in, const size_t in_len, unsigned char *out, const size_t out_len)
 {
   const hc_zstd_lib_t *z = hc_zstd ();
 
-  if (z == NULL) return false;
+  if (z == NULL) return HC_ZSTD_BAD;
 
   hc_zstd_dstream_t zds = z->ZSTD_createDStream ();
 
-  if (zds == NULL) return false;
+  if (zds == NULL) return HC_ZSTD_NO_MEMORY;
 
   if (z->ZSTD_isError (z->ZSTD_initDStream (zds)))
   {
     z->ZSTD_freeDStream (zds);
 
-    return false;
+    return HC_ZSTD_NO_MEMORY;
   }
+
+  // 7-Zip ZS writes windows of up to 2 GiB with -mlong=31. The memory is taken for a frame that starts
+  // with the magic number only, so a wrong key does not cost it.
+
+  if (z->ZSTD_DCtx_setParameter != NULL) z->ZSTD_DCtx_setParameter (zds, HC_ZSTD_D_WINDOW_LOG_MAX, HC_ZSTD_WINDOW_LOG_MAX);
 
   hc_zstd_inbuf zin;
 
@@ -156,24 +163,28 @@ bool hc_zstd_decompress (const unsigned char *in, const size_t in_len, unsigned 
   zout.size = out_len;
   zout.pos  = 0;
 
-  bool ok = false;
+  int result = HC_ZSTD_BAD;
+
+  // The end of a frame is not the end of the stream: 7-Zip reads frame after frame, skippable
+  // frames among them, and so does the stream decoder when it is called again.
 
   for (;;)
   {
     const size_t rc = z->ZSTD_decompressStream (zds, &zout, &zin);
 
-    if (z->ZSTD_isError (rc)) break;
-
-    if (rc == 0)
+    if (z->ZSTD_isError (rc))
     {
-      ok = true;
+      const int code = (z->ZSTD_getErrorCode != NULL) ? z->ZSTD_getErrorCode (rc) : 0;
+
+      if (code == HC_ZSTD_ERROR_MEMORY_ALLOCATION) result = HC_ZSTD_NO_MEMORY;
+      if (code == HC_ZSTD_ERROR_WINDOW_TOO_LARGE)  result = HC_ZSTD_NO_WINDOW;
 
       break;
     }
 
     if (zout.pos == zout.size)
     {
-      ok = true;
+      result = HC_ZSTD_DONE;
 
       break;
     }
@@ -183,5 +194,5 @@ bool hc_zstd_decompress (const unsigned char *in, const size_t in_len, unsigned 
 
   z->ZSTD_freeDStream (zds);
 
-  return ok;
+  return result;
 }

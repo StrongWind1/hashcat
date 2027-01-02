@@ -64,7 +64,7 @@ static u64 module_esalt_size (MAYBE_UNUSED const hashconfig_t *hashconfig, MAYBE
 
 static u64 module_hook_salt_size (MAYBE_UNUSED const hashconfig_t *hashconfig, MAYBE_UNUSED const user_options_t *user_options, MAYBE_UNUSED const user_options_extra_t *user_options_extra)
 {
-  return (u64) sizeof (rar1520_hook_salt_t) + rar_data_room (user_options_extra, RAR1520_DATA_MAX);
+  return (u64) sizeof (rar1520_hook_salt_t) + archive_data_room (user_options_extra, RAR1520_DATA_MAX);
 }
 
 static u64 module_hook_size (MAYBE_UNUSED const hashconfig_t *hashconfig, MAYBE_UNUSED const user_options_t *user_options, MAYBE_UNUSED const user_options_extra_t *user_options_extra)
@@ -172,8 +172,8 @@ void module_init (module_ctx_t *module_ctx)
   // The CRC32 tables and what the processor has are shared by the parser threads and the hook
   // threads, so they are set up here, once, before any of those runs.
 
-  rar_crc32_init ();
-  rar_cpu_init ();
+  archive_crc32_init ();
+  archive_cpu_init ();
   rar15_state_init ();
 
   module_ctx->module_benchmark_esalt           = module_benchmark_esalt;

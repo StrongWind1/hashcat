@@ -20,7 +20,7 @@ typedef struct seven_zip_tmp
   u32 w2[4];
   u32 w3[4];
 
-  int len;
+  u64 len;
 
 } seven_zip_tmp_t;
 
@@ -218,8 +218,13 @@ KERNEL_FQ KERNEL_FA void m11600_hook23 (KERN_ATTR_TMPS_HOOKS (seven_zip_tmp_t, s
   w2[3] = 0;
   w3[0] = 0;
   w3[1] = 0;
-  w3[2] = 0;
-  w3[3] = tmps[gid].len * 8;
+
+  // 2^24 rounds of a password of 20 characters are 6.4 billion bits, more than 32 bits hold
+
+  const u64 bits = tmps[gid].len * 8;
+
+  w3[2] = h32_from_64_S (bits);
+  w3[3] = l32_from_64_S (bits);
 
   sha256_transform (w0, w1, w2, w3, h);
 
@@ -245,8 +250,8 @@ KERNEL_FQ KERNEL_FA void m11600_comp (KERN_ATTR_TMPS_HOOKS (seven_zip_tmp_t, sev
 
   if (hooks[gid].hook_success == 0) return;
 
-  // one comp pass answers for one digest of the salt (LOOP_POS); the host hook ran for
-  // exactly this digest before the pass
+  // One pass answers for one digest of the salt, LOOP_POS. The hook on the host tested the
+  // candidate against exactly that digest before this pass.
 
   const u32 digest_cur = DIGESTS_OFFSET_HOST + LOOP_POS;
 

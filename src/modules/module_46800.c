@@ -125,7 +125,7 @@ typedef struct rar50_hook
 // The entry data is part of the hook salt, so that it lives and dies with the slot hashcat keeps
 // for the hash and nothing is left to free: a hash is parsed and dropped in more places than a
 // module is told about. How many bytes of it a slot has is decided for the run, by
-// rar_data_room ().
+// archive_data_room ().
 
 typedef struct rar50_hook_salt
 {
@@ -152,7 +152,7 @@ typedef struct rar50_hook_salt
 
 typedef struct rar50_work
 {
-  rar_work_t work;
+  archive_work_t work;
 
   // The window buffers track their own failure inside rar50_buffers_ready.
 
@@ -300,7 +300,7 @@ static u64 module_hook_salt_size (MAYBE_UNUSED const hashconfig_t *hashconfig, M
 
   if ((user_options_extra->hc_hash != NULL) && ((hashconfig->kern_bits & KERN_BIT_HOOK23) == 0)) return (u64) sizeof (rar50_hook_salt_t);
 
-  return (u64) sizeof (rar50_hook_salt_t) + rar_data_room (user_options_extra, RAR50_DATA_MAX);
+  return (u64) sizeof (rar50_hook_salt_t) + archive_data_room (user_options_extra, RAR50_DATA_MAX);
 }
 
 static u64 module_hook_extra_param_size (MAYBE_UNUSED const hashconfig_t *hashconfig, MAYBE_UNUSED const user_options_t *user_options, MAYBE_UNUSED const user_options_extra_t *user_options_extra)
@@ -327,12 +327,12 @@ static bool module_hook_extra_param_term (MAYBE_UNUSED hashcat_ctx_t *hashcat_ct
   {
     rar50_work_t *work = &extra->work[d];
 
-    rar_work_term (&work->work);
+    archive_work_term (&work->work);
 
     rar50_buffers_free (&work->buffers);
   }
 
-  rar_work_report (hashcat_ctx, user_options, "RAR 5.0");
+  archive_work_report (hashcat_ctx, user_options, "RAR 5.0");
 
   return true;
 }
@@ -362,7 +362,7 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
 
   rar50_work_t *extra = &shared->work[device_param->device_id];
 
-  u8 *plain = rar_work_plain (&extra->work, RAR50_DATA_MAX + 16);
+  u8 *plain = archive_work_plain (&extra->work, RAR50_DATA_MAX + 16);
 
   if (plain == NULL) return;
 
@@ -382,9 +382,9 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
     hash_key[i * 4 + 3] = (u8) (hook_item->hash_key[i] >>  0);
   }
 
-  rar_aes_t aes;
+  archive_aes_t aes;
 
-  rar_aes_init (&aes, (const u8 *) key, 32);
+  archive_aes_init (&aes, (const u8 *) key, 32);
 
   u32 chain[4];
 
@@ -395,7 +395,7 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
     // The first block says how long the header is, and only that much is decrypted. A wrong key
     // nearly always asks for more than the line carries.
 
-    rar_cbc_decrypt (&aes, chain, rar50->data, plain, 16);
+    archive_cbc_decrypt (&aes, chain, rar50->data, plain, 16);
 
     u32 type_pos = 0;
 
@@ -405,7 +405,7 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
 
     const u32 need = (u32) ((end + 15) & ~15ull);
 
-    if (need > 16) rar_cbc_decrypt (&aes, chain, &rar50->data[16], &plain[16], need - 16);
+    if (need > 16) archive_cbc_decrypt (&aes, chain, &rar50->data[16], &plain[16], need - 16);
 
     if (rar50_header_matches (plain, need) == true) hook_item->hook_success = 1;
 
@@ -420,15 +420,15 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
 
     rar50_sum_init (&sum, rar50->check_type);
 
-    // Piece by piece into the front of the buffer, as rar_cbc_crc32 () does it and for its reason.
+    // Piece by piece into the front of the buffer, as archive_cbc_crc32 () does it and for its reason.
 
     u64 left = rar50->unpack_size;
 
-    for (u32 off = 0; (off < data_len) && (left > 0); off += RAR_STORED_PIECE)
+    for (u32 off = 0; (off < data_len) && (left > 0); off += ARCHIVE_STORED_PIECE)
     {
-      const u32 len = MIN ((u32) RAR_STORED_PIECE, data_len - off);
+      const u32 len = MIN ((u32) ARCHIVE_STORED_PIECE, data_len - off);
 
-      rar_cbc_decrypt (&aes, chain, &rar50->data[off], plain, len);
+      archive_cbc_decrypt (&aes, chain, &rar50->data[off], plain, len);
 
       const u64 take = MIN (left, (u64) len);
 
@@ -445,7 +445,7 @@ static void module_hook23 (hc_device_param_t *device_param, const void *hook_ext
   // Compressed. The head of the first block decides all but 3 of 2048 candidates before anything
   // else is decrypted.
 
-  rar_cbc_decrypt (&aes, chain, rar50->data, plain, 16);
+  archive_cbc_decrypt (&aes, chain, rar50->data, plain, 16);
 
   if (rar50_block_header_ok (plain) == false) return;
 
@@ -949,8 +949,8 @@ void module_init (module_ctx_t *module_ctx)
   // The tables and what the processor has are shared by the parser threads and the hook threads,
   // so they are set up here, once, before any of those runs.
 
-  rar_crc32_init ();
-  rar_cpu_init ();
+  archive_crc32_init ();
+  archive_cpu_init ();
 
   module_ctx->module_deep_comp_kernel         = module_deep_comp_kernel;
   module_ctx->module_esalt_size               = module_esalt_size;

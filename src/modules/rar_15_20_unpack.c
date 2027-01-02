@@ -49,7 +49,7 @@ static u8 rar15_key_step (u32 *w)
 {
   w[0] = (w[0] + 0x1234) & 0xffff;
 
-  const u32 mix = rar_crc32tab[0][(w[0] >> 1) & 0xff];
+  const u32 mix = archive_crc32tab[0][(w[0] >> 1) & 0xff];
 
   w[1] = (w[1] ^ mix) & 0xffff;
   w[2] = (w[2] - (mix >> 16)) & 0xffff;
@@ -161,7 +161,7 @@ static void rar20_decrypt (u32 *key, const u8 *sbox, const u8 *in, u8 *out, cons
     {
       const u32 shift = j * 8;
 
-      k[j] ^= rar_crc32tab[0][(ct[0] >> shift) & 0xff] ^ rar_crc32tab[0][(ct[1] >> shift) & 0xff] ^ rar_crc32tab[0][(ct[2] >> shift) & 0xff] ^ rar_crc32tab[0][(ct[3] >> shift) & 0xff];
+      k[j] ^= archive_crc32tab[0][(ct[0] >> shift) & 0xff] ^ archive_crc32tab[0][(ct[1] >> shift) & 0xff] ^ archive_crc32tab[0][(ct[2] >> shift) & 0xff] ^ archive_crc32tab[0][(ct[3] >> shift) & 0xff];
     }
   }
 
@@ -1500,7 +1500,7 @@ typedef struct rar1520_hook_salt
   // entry, of which data_len bytes are used. It is part of the hook salt, so that it lives and
   // dies with the slot hashcat keeps for the hash and nothing is left to free: a hash is parsed
   // and dropped in more places than a module is told about. How many bytes of it a slot has is
-  // decided for the run, by rar_data_room ().
+  // decided for the run, by archive_data_room ().
 
   u32 version;
   u32 method;
@@ -1518,7 +1518,7 @@ typedef struct rar1520_hook_salt
 
 typedef struct rar1520_work
 {
-  rar_work_t work;
+  archive_work_t work;
 
   u8  *win;
   bool win_tried;
@@ -1597,7 +1597,7 @@ static void rar1520_hook23 (hc_device_param_t *device_param, const void *hook_ex
 
   rar1520_work_t *extra = &shared->work[device_param->device_id];
 
-  u8 *plain = rar_work_plain (&extra->work, RAR1520_DATA_MAX + 16);
+  u8 *plain = archive_work_plain (&extra->work, RAR1520_DATA_MAX + 16);
 
   if (plain == NULL) return;
 
@@ -1621,7 +1621,7 @@ static void rar1520_hook23 (hc_device_param_t *device_param, const void *hook_ex
   {
     rar1520_source_upto (&source, source.size);
 
-    const u32 stored_crc32 = rar_crc32 (0xffffffff, plain, rl->unpack_size) ^ 0xffffffff;
+    const u32 stored_crc32 = archive_crc32 (0xffffffff, plain, rl->unpack_size) ^ 0xffffffff;
 
     if (stored_crc32 == rl->crc32) *hook_success = 1;
 
@@ -1675,7 +1675,7 @@ static bool rar1520_hook_extra_param_term (hashcat_ctx_t *hashcat_ctx, const use
 
   for (u32 d = 0; d < DEVICES_MAX; d++)
   {
-    rar_work_term (&extra->work[d].work);
+    archive_work_term (&extra->work[d].work);
 
     hcfree (extra->work[d].win);
 
@@ -1683,7 +1683,7 @@ static bool rar1520_hook_extra_param_term (hashcat_ctx_t *hashcat_ctx, const use
     extra->work[d].win_tried = false;
   }
 
-  rar_work_report (hashcat_ctx, user_options, name);
+  archive_work_report (hashcat_ctx, user_options, name);
 
   return true;
 }
@@ -1795,19 +1795,19 @@ MAYBE_UNUSED static u64 rar1520_kernel_room (const user_options_extra_t *user_op
   u64 longest = 0;
   u64 lines   = 0;
 
-  if (rar_scan_lines (user_options_extra, &longest, &lines) == false) return RAR1520_KERNEL_DATA;
+  if (archive_scan_lines (user_options_extra, &longest, &lines) == false) return RAR1520_KERNEL_DATA;
 
-  u64 room = RAR_ROOM_MIN;
+  u64 room = ARCHIVE_ROOM_MIN;
 
   while ((room < (longest / 2)) && (room < RAR1520_KERNEL_DATA)) room *= 2;
 
   // A quarter of the free memory for the esalts.
 
-  const u64 capped = rar_room_cap (room, lines, 4);
+  const u64 capped = archive_room_cap (room, lines, 4);
 
   while (room > capped) room /= 2;
 
-  room = MAX (room, RAR_ROOM_MIN);
+  room = MAX (room, ARCHIVE_ROOM_MIN);
 
   return room;
 }
